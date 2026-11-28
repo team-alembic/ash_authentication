@@ -28,10 +28,10 @@ defmodule AshAuthentication.Strategy.WebAuthn.Adapter do
   ## What the strategy asks of an adapter
 
   * `c:check_dependencies/0` — whether the backend is usable at all. The
-    strategy's compile-time verifier calls it, so a missing library is
-    reported where it is configured and only for the adapter that needs it.
-    Spark reports verifier errors as compile warnings, so the build only
-    fails on one under `--warnings-as-errors`.
+    strategy calls it while the resource that configures the adapter
+    compiles, so a missing library fails that resource's build, and only
+    for the adapter that needs it. That resource waits for the adapter under
+    Mix; in IEx or a script, define the adapter first.
   * `c:pub_key_cred_params/0` — the signature algorithms the backend can
     verify, advertised to the browser as `pubKeyCredParams` on every
     registration challenge. An authenticator only creates credentials with
@@ -125,9 +125,9 @@ defmodule AshAuthentication.Strategy.WebAuthn.Adapter do
   @doc """
   Whether the adapter's backend is available.
 
-  Called by the strategy's compile-time verifier. Return `{:error, message}`
-  when a dependency is missing; the message is shown as the configuration
-  error, so say what to add.
+  Called by the strategy's transformer while the resource compiles. Return
+  `{:error, message}` when a dependency is missing; the message is the
+  resulting compile error, so say what to add.
   """
   @callback check_dependencies() :: :ok | {:error, String.t()}
 

@@ -293,8 +293,8 @@ else
 
     The `:wax_` dependency was not present when `ash_authentication` was
     compiled, so this adapter cannot run a ceremony. `check_dependencies/0`
-    says so, which the strategy's verifier reports as a configuration error
-    for any strategy that uses this adapter; the other callbacks refuse to
+    says so, which fails the build of any resource whose strategy uses this
+    adapter; the other callbacks refuse to
     do anything, so a strategy that somehow reaches them fails closed.
     """
 

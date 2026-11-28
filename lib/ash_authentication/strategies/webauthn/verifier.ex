@@ -17,8 +17,7 @@ defmodule AshAuthentication.Strategy.WebAuthn.Verifier do
   @doc false
   @spec verify(WebAuthn.t(), map) :: :ok | {:error, Exception.t()}
   def verify(strategy, dsl_state) do
-    with :ok <- validate_adapter(strategy),
-         :ok <- validate_rp_id(strategy),
+    with :ok <- validate_rp_id(strategy),
          :ok <- validate_origin(strategy),
          :ok <- validate_credential_resource(strategy),
          :ok <- validate_credential_resource_shape(strategy, dsl_state),
@@ -29,31 +28,6 @@ defmodule AshAuthentication.Strategy.WebAuthn.Verifier do
          :ok <- validate_register_action_manages_credential(strategy, dsl_state),
          :ok <- CustomFields.verify_secret_confirmations(strategy, dsl_state) do
       validate_hashed_password_optional(strategy, dsl_state)
-    end
-  end
-
-  # The adapter knows what it needs to run a ceremony, so a missing backend
-  # library is its report to make — and only for the strategies that use it.
-  # The adapter is declared in `no_depend_modules`, so one defined in the
-  # same project may not be compiled yet; the check is skipped then, and the
-  # adapter's own compile warnings (missing `@behaviour` callbacks) cover a
-  # module that doesn't implement the behaviour.
-  defp validate_adapter(%{adapter: adapter} = strategy) do
-    cond do
-      not (Code.ensure_loaded?(adapter) and function_exported?(adapter, :check_dependencies, 0)) ->
-        :ok
-
-      match?(:ok, adapter.check_dependencies()) ->
-        :ok
-
-      true ->
-        {:error, message} = adapter.check_dependencies()
-
-        {:error,
-         DslError.exception(
-           path: [:authentication, :strategies, strategy.name, :adapter],
-           message: message
-         )}
     end
   end
 

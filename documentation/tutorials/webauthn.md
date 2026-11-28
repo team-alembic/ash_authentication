@@ -175,11 +175,13 @@ end
 The adapter owns the whole backend. It generates and verifies challenges,
 says which signature algorithms it can verify (sent to the browser as
 `pubKeyCredParams`), and reports its own dependencies: a strategy on a
-custom adapter doesn't need `wax_` installed, and a missing `wax_` is only
-reported for strategies using the default adapter. It is reported as a
-compile warning, not an error: Spark turns every verifier error into a
-warning, so the build still succeeds unless it runs with
-`--warnings-as-errors`, and the first ceremony then fails. The one dependency
+custom adapter doesn't need `wax_` installed, and a missing `wax_` only
+fails the build of a resource using the default adapter. The adapter is
+checked while the resource compiles: a name that isn't a compiled module, a
+module that doesn't implement every `Adapter` callback, and an adapter whose
+dependencies are missing are all compile errors. Under Mix the resource
+waits for an adapter defined in the same project; in IEx or a script,
+define the adapter before the resource. The one dependency
 that stays is `cbor`, which the credential extension's `CoseKey` type uses
 to store public keys — COSE keys are CBOR by specification, whatever
 verifies them.

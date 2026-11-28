@@ -23,7 +23,8 @@ defmodule AshAuthentication.Strategy.WebAuthn.Transformer do
   @spec transform(WebAuthn.t(), map) :: {:ok, WebAuthn.t() | map} | {:error, Exception.t()}
   # sobelow_skip ["DOS.BinToAtom"]
   def transform(strategy, dsl_state) do
-    with :ok <- validate_identity(strategy, dsl_state),
+    with :ok <- validate_adapter(strategy),
+         :ok <- validate_identity(strategy, dsl_state),
          {:ok, dsl_state} <-
            maybe_build_relationship(
              dsl_state,
@@ -126,6 +127,79 @@ defmodule AshAuthentication.Strategy.WebAuthn.Transformer do
     actions
     |> Enum.reject(&is_nil/1)
     |> register_strategy_actions(dsl_state, strategy)
+  end
+
+  # The adapter must be usable as configured, and that is checked here, while
+  # the resource compiles, so a bad one fails the build. (A verifier would
+  # run from `@after_verify`, where Spark can only report it as a warning:
+  # raising there corrupts the compiler's state.)
+  #
+  # The adapter is in `no_depend_modules`, so the resource doesn't depend on
+  # it and nothing orders their compilation. `Code.ensure_compiled/1` waits
+  # for it instead: under the parallel compiler (Mix), this resource pauses
+  # until the adapter is compiled, or until every file has been and it
+  # wasn't among them. Waiting records no dependency, so a change to the
+  # adapter still doesn't recompile the resource. Outside the parallel
+  # compiler (IEx, a script, `Code.compile_string/1`) nothing can be waited
+  # for, so the adapter has to be defined first.
+  defp validate_adapter(%{adapter: adapter} = strategy) do
+    with :ok <- ensure_adapter_compiled(adapter),
+         :ok <- ensure_adapter_callbacks(adapter),
+         :ok <- adapter.check_dependencies() do
+      :ok
+    else
+      {:error, message} ->
+        {:error,
+         DslError.exception(
+           module: strategy.resource,
+           path: [:authentication, :strategies, strategy.name, :adapter],
+           message: message
+         )}
+    end
+  end
+
+  defp ensure_adapter_compiled(adapter) do
+    case Code.ensure_compiled(adapter) do
+      {:module, ^adapter} ->
+        :ok
+
+      # The compiler found the adapter and this resource each waiting for
+      # the other: the adapter needs this resource at compile time.
+      {:error, :unavailable} ->
+        {:error,
+         """
+         The adapter `#{inspect(adapter)}` can't be checked: it needs this resource \
+         at compile time, and this resource needs it to compile. Remove the \
+         adapter's compile-time reference to the resource.
+         """}
+
+      {:error, _} ->
+        {:error,
+         """
+         The adapter `#{inspect(adapter)}` isn't available: no module by that name has been compiled.
+
+         Check the name. In IEx or a script, define the adapter before the resource.
+         """}
+    end
+  end
+
+  # Checked here rather than left to the adapter's own `@behaviour`
+  # warnings, which a module that never declared the behaviour doesn't get.
+  defp ensure_adapter_callbacks(adapter) do
+    missing =
+      Enum.reject(WebAuthn.Adapter.behaviour_info(:callbacks), fn {name, arity} ->
+        function_exported?(adapter, name, arity)
+      end)
+
+    if missing == [] do
+      :ok
+    else
+      {:error,
+       """
+       The adapter `#{inspect(adapter)}` doesn't implement `#{inspect(WebAuthn.Adapter)}`. \
+       It is missing: #{Enum.map_join(missing, ", ", fn {name, arity} -> "#{name}/#{arity}" end)}
+       """}
+    end
   end
 
   # In passkey-first mode the user is resolved from the credential id alone,

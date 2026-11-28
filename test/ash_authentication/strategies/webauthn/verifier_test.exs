@@ -53,53 +53,11 @@ defmodule AshAuthentication.Strategy.WebAuthn.VerifierTest do
   end
   """
 
-  # An adapter whose backend isn't installed.
-  defmodule UnavailableAdapter do
-    @moduledoc false
-    alias AshAuthentication.Strategy.WebAuthn.Adapter
-    @behaviour Adapter
-
-    @impl Adapter
-    def check_dependencies, do: {:error, "The `:imaginary_fido` dependency is missing"}
-    @impl Adapter
-    def pub_key_cred_params, do: []
-    @impl Adapter
-    def registration_challenge(_strategy, _tenant, _opts), do: :challenge
-    @impl Adapter
-    def authentication_challenge(_strategy, _allow_credentials, _tenant, _opts), do: :challenge
-    @impl Adapter
-    def challenge_bytes(_challenge), do: <<>>
-    @impl Adapter
-    def serialize_challenge(_challenge), do: %{}
-    @impl Adapter
-    def deserialize_challenge(_strategy, _data, _type), do: nil
-    @impl Adapter
-    def verify_registration(_strategy, _attestation_object, _client_data_json, _challenge),
-      do: {:error, :unavailable}
-
-    @impl Adapter
-    def verify_authentication(_strategy, _id, _auth_data, _sig, _client_data, _challenge, _creds),
-      do: {:error, :unavailable}
-  end
-
   describe "verify/2" do
     test "passes for valid configuration" do
       # Example.UserWithWebAuthn should compile without errors
       # The fact that it compiled means the verifier passed
       assert Example.UserWithWebAuthn.__info__(:module)
-    end
-
-    test "reports the adapter's missing dependency on the strategy that uses it" do
-      output =
-        capture_io(:stderr, fn ->
-          compile_pair(
-            strategy_options:
-              "adapter AshAuthentication.Strategy.WebAuthn.VerifierTest.UnavailableAdapter"
-          )
-        end)
-
-      assert output =~ "The `:imaginary_fido` dependency is missing"
-      assert output =~ "adapter"
     end
 
     test "accepts an origin allowlist" do
