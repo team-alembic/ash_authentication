@@ -3,11 +3,14 @@
 # SPDX-License-Identifier: MIT
 
 defmodule AshAuthentication.Strategy.WebAuthn.VerifierTest do
+  @moduledoc """
+  The checks left in the verifier: the comparison with the credential
+  resource. Every other configuration check fails the build from the
+  transformer, and is tested in `TransformerTest`.
+  """
   use ExUnit.Case, async: true
 
   import ExUnit.CaptureIO
-
-  alias AshAuthentication.Strategy.WebAuthn.Verifier
 
   @moduletag feature: :webauthn
 
@@ -21,10 +24,7 @@ defmodule AshAuthentication.Strategy.WebAuthn.VerifierTest do
 
     attributes do
       uuid_primary_key :id
-      <%= user_attributes %>
     end
-
-    <%= user_body %>
 
     ets do
       private?(true)
@@ -44,9 +44,8 @@ defmodule AshAuthentication.Strategy.WebAuthn.VerifierTest do
           credential_resource <%= credential_module %>
           rp_id "example.com"
           rp_name "Test App"
-          <%= origin %>
-          <%= identity_options %>
-          <%= strategy_options %>
+          origin "https://example.com"
+          require_identity? false
         end
       end
     end
@@ -58,35 +57,6 @@ defmodule AshAuthentication.Strategy.WebAuthn.VerifierTest do
       # Example.UserWithWebAuthn should compile without errors
       # The fact that it compiled means the verifier passed
       assert Example.UserWithWebAuthn.__info__(:module)
-    end
-
-    test "accepts an origin allowlist" do
-      output =
-        capture_io(:stderr, fn ->
-          compile_pair(origin: ~s(origin ["https://a.example.com", "https://b.example.com:4001"]))
-        end)
-
-      refute output =~ "origin"
-    end
-
-    test "accepts no origin at all" do
-      output = capture_io(:stderr, fn -> compile_pair(origin: "") end)
-      refute output =~ "origin"
-    end
-
-    test "rejects a malformed origin" do
-      output =
-        capture_io(:stderr, fn ->
-          compile_pair(origin: ~s(origin ["https://a.example.com", "https://b.example.com/auth"]))
-        end)
-
-      assert output =~ "`origin` entries must be web origins"
-      assert output =~ "https://b.example.com/auth"
-    end
-
-    test "rejects an empty origin list" do
-      output = capture_io(:stderr, fn -> compile_pair(origin: "origin []") end)
-      assert output =~ "would accept no origin at all"
     end
 
     # As of 5.0 the credential resource must use the `WebAuthnCredential`
@@ -121,168 +91,6 @@ defmodule AshAuthentication.Strategy.WebAuthn.VerifierTest do
 
       assert output =~ "webauthn_credentials"
       assert output =~ "destination_attribute :owner_id"
-    end
-  end
-
-  describe "hints" do
-    test "rejects roaming hints under authenticator_attachment :platform" do
-      output =
-        capture_io(:stderr, fn ->
-          compile_pair(
-            strategy_options: """
-            hints [:hybrid, :security_key]
-            authenticator_attachment :platform
-            timeout 300_000
-            """
-          )
-        end)
-
-      assert output =~ "contradicts `authenticator_attachment :platform`"
-    end
-
-    test "rejects :client_device under authenticator_attachment :cross_platform" do
-      output =
-        capture_io(:stderr, fn ->
-          compile_pair(
-            strategy_options: """
-            hints [:client_device]
-            authenticator_attachment :cross_platform
-            """
-          )
-        end)
-
-      assert output =~ "contradicts `authenticator_attachment :cross_platform`"
-    end
-
-    # A cross-device ceremony has to fit a QR scan and a prompt on the second
-    # device inside the timeout, which the 60s default cannot do.
-    test "warns when :hybrid is offered with a timeout too short to scan a QR code" do
-      output =
-        capture_io(:stderr, fn ->
-          compile_pair(strategy_options: "hints [:hybrid]")
-        end)
-
-      assert output =~ "offers the `:hybrid` hint with `timeout 60000`"
-    end
-
-    test "does not warn when the timeout accommodates a cross-device ceremony" do
-      output =
-        capture_io(:stderr, fn ->
-          compile_pair(
-            strategy_options: """
-            hints [:hybrid, :security_key]
-            timeout 300_000
-            """
-          )
-        end)
-
-      refute output =~ ":hybrid"
-    end
-  end
-
-  # The sign-in challenge never lists credentials, so sign-in needs a
-  # discoverable credential whether or not the strategy requires an identity.
-  describe "resident_key" do
-    for resident_key <- [:preferred, :discouraged] do
-      test "warns that #{inspect(resident_key)} can create a passkey no one can sign in with" do
-        output =
-          capture_io(:stderr, fn ->
-            compile_pair(strategy_options: "resident_key #{inspect(unquote(resident_key))}")
-          end)
-
-        assert output =~ "signs users in with `resident_key #{inspect(unquote(resident_key))}`"
-      end
-    end
-
-    test "warns in identity mode too" do
-      output =
-        capture_io(:stderr, fn ->
-          compile_pair(
-            identity_options: """
-            identity_field :email
-            require_identity? true
-            """,
-            user_attributes: "attribute :email, :ci_string, allow_nil?: false, public?: true",
-            user_body: """
-            actions do
-              defaults [:read]
-            end
-
-            identities do
-              identity :unique_email, [:email],
-                pre_check_with: AshAuthentication.Test.PermissiveDomain
-            end
-            """,
-            strategy_options: "resident_key :preferred"
-          )
-        end)
-
-      assert output =~ "signs users in with `resident_key :preferred`"
-      # The identity-mode resource is otherwise valid: the warning is all.
-      refute output =~ "DslError"
-    end
-
-    test "does not warn for :required" do
-      output =
-        capture_io(:stderr, fn -> compile_pair(strategy_options: "resident_key :required") end)
-
-      refute output =~ "resident_key"
-    end
-
-    test "does not warn when the strategy doesn't sign anyone in" do
-      output =
-        capture_io(:stderr, fn ->
-          compile_pair(
-            strategy_options: """
-            resident_key :discouraged
-            sign_in_enabled? false
-            """
-          )
-        end)
-
-      refute output =~ "resident_key"
-    end
-  end
-
-  describe "manages_credentials_relationship?/2" do
-    test "true when a change manages the given relationship" do
-      action = %{
-        changes: [
-          %{
-            change:
-              {Ash.Resource.Change.ManageRelationship,
-               argument: :webauthn_credentials, relationship: :webauthn_credentials, opts: []}
-          }
-        ]
-      }
-
-      assert Verifier.manages_credentials_relationship?(action, :webauthn_credentials)
-    end
-
-    test "false when no change manages the given relationship" do
-      action = %{
-        changes: [
-          %{change: AshAuthentication.GenerateTokenChange}
-        ]
-      }
-
-      refute Verifier.manages_credentials_relationship?(action, :webauthn_credentials)
-    end
-
-    test "false when a change manages a different relationship" do
-      action = %{
-        changes: [
-          %{
-            change:
-              {Ash.Resource.Change.ManageRelationship,
-               argument: :some_other_relationship,
-               relationship: :some_other_relationship,
-               opts: []}
-          }
-        ]
-      }
-
-      refute Verifier.manages_credentials_relationship?(action, :webauthn_credentials)
     end
   end
 
@@ -344,17 +152,6 @@ defmodule AshAuthentication.Strategy.WebAuthn.VerifierTest do
     @user_source
     |> String.replace("<%= user_module %>", user_module)
     |> String.replace("<%= credential_module %>", credential_module)
-    |> String.replace("<%= strategy_options %>", Keyword.get(opts, :strategy_options, ""))
-    |> String.replace(
-      "<%= origin %>",
-      Keyword.get(opts, :origin, ~s(origin "https://example.com"))
-    )
-    |> String.replace(
-      "<%= identity_options %>",
-      Keyword.get(opts, :identity_options, "require_identity? false")
-    )
-    |> String.replace("<%= user_attributes %>", Keyword.get(opts, :user_attributes, ""))
-    |> String.replace("<%= user_body %>", Keyword.get(opts, :user_body, ""))
     |> Code.compile_string()
   end
 end

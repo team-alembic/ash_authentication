@@ -200,7 +200,7 @@ defmodule AshAuthentication.Strategy.WebAuthn.Plug do
     # public and unauthenticated, so filling it from a submitted identity
     # would hand that user's credential ids — and whether the account
     # exists — to anyone who knows or guesses the identity. The cost is that
-    # only discoverable credentials can sign in; the verifier warns when
+    # only discoverable credentials can sign in; the strategy warns at compile time when
     # `resident_key` allows any other kind to be created.
     {:ok, challenge} =
       WebAuthn.Actions.authentication_challenge(strategy, [], tenant,

@@ -24,6 +24,12 @@ defmodule AshAuthentication.Strategy.WebAuthn.Transformer do
   # sobelow_skip ["DOS.BinToAtom"]
   def transform(strategy, dsl_state) do
     with :ok <- validate_adapter(strategy),
+         :ok <- validate_rp_id(strategy),
+         :ok <- validate_origin(strategy),
+         :ok <- validate_credential_resource(strategy),
+         :ok <- validate_hints(strategy),
+         :ok <- validate_resident_key(strategy),
+         :ok <- validate_tokens_enabled(strategy, dsl_state),
          :ok <- validate_identity(strategy, dsl_state),
          {:ok, dsl_state} <-
            maybe_build_relationship(
@@ -84,7 +90,10 @@ defmodule AshAuthentication.Strategy.WebAuthn.Transformer do
             else
               {:ok, dsl_state}
             end),
-         {:ok, resource} <- persisted_option(dsl_state, :module) do
+         {:ok, resource} <- persisted_option(dsl_state, :module),
+         :ok <- validate_verify_action(strategy, dsl_state),
+         :ok <- validate_register_action_manages_credential(strategy, dsl_state),
+         :ok <- validate_hashed_password_optional(strategy, dsl_state) do
       strategy = %{strategy | resource: resource}
 
       dsl_state =
@@ -129,10 +138,289 @@ defmodule AshAuthentication.Strategy.WebAuthn.Transformer do
     |> register_strategy_actions(dsl_state, strategy)
   end
 
-  # The adapter must be usable as configured, and that is checked here, while
-  # the resource compiles, so a bad one fails the build. (A verifier would
-  # run from `@after_verify`, where Spark can only report it as a warning:
-  # raising there corrupts the compiler's state.)
+  # Configuration checks live here rather than in the verifier: Spark runs
+  # transformers while the resource compiles, where an error fails the build.
+  # Verifiers run from `@after_verify`, where Spark can only report an error
+  # as a warning, because raising there corrupts the compiler's state.
+
+  defp validate_rp_id(%{rp_id: rp_id} = strategy) when is_binary(rp_id) do
+    cond do
+      String.starts_with?(rp_id, "http://") or String.starts_with?(rp_id, "https://") ->
+        {:error,
+         DslError.exception(
+           path: [:authentication, :strategies, strategy.name, :rp_id],
+           message:
+             "rp_id must be a domain name without protocol prefix (e.g. \"example.com\", not \"https://example.com\")"
+         )}
+
+      String.contains?(rp_id, "/") ->
+        {:error,
+         DslError.exception(
+           path: [:authentication, :strategies, strategy.name, :rp_id],
+           message:
+             "rp_id must be a domain name without paths (e.g. \"example.com\", not \"example.com/auth\")"
+         )}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp validate_rp_id(_), do: :ok
+
+  # A static allowlist can be checked now; a malformed entry would otherwise
+  # reject every ceremony at runtime with nothing to say why. Dynamic
+  # origins (functions, MFAs, Secrets) are only known per tenant.
+  defp validate_origin(%{origin: origin} = strategy) when is_binary(origin) or is_list(origin) do
+    origins = List.wrap(origin)
+    malformed = Enum.reject(origins, &WebAuthn.Origin.well_formed?/1)
+
+    cond do
+      origins == [] ->
+        {:error,
+         DslError.exception(
+           path: [:authentication, :strategies, strategy.name, :origin],
+           message: """
+           `origin []` would accept no origin at all, so no ceremony could ever succeed.
+
+           Leave `origin` unset to accept any https origin on the `rp_id` or a \
+           subdomain of it, or list the origins to accept.
+           """
+         )}
+
+      malformed != [] ->
+        {:error,
+         DslError.exception(
+           path: [:authentication, :strategies, strategy.name, :origin],
+           message: """
+           `origin` entries must be web origins — a scheme, a host and an optional \
+           port, with no path (e.g. `"https://app.example.com"` or \
+           `"https://localhost:4001"`). These are not: #{inspect(malformed)}
+           """
+         )}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp validate_origin(_), do: :ok
+
+  defp validate_credential_resource(%{credential_resource: nil} = strategy) do
+    {:error,
+     DslError.exception(
+       path: [:authentication, :strategies, strategy.name, :credential_resource],
+       message: "credential_resource is required"
+     )}
+  end
+
+  defp validate_credential_resource(_), do: :ok
+
+  defp validate_hints(%{hints: []}), do: :ok
+
+  defp validate_hints(strategy) do
+    roaming = Enum.filter(strategy.hints, &(&1 in [:hybrid, :security_key]))
+
+    cond do
+      strategy.authenticator_attachment == :platform and roaming != [] ->
+        {:error,
+         DslError.exception(
+           path: [:authentication, :strategies, strategy.name, :hints],
+           message: """
+           `hints #{inspect(strategy.hints)}` contradicts `authenticator_attachment :platform`.
+
+           #{inspect(roaming)} asks for an authenticator on another device, which
+           `:platform` forbids, so the browser has nothing left to offer. Drop
+           `authenticator_attachment` (`hints` supersedes it) or drop the roaming hints.
+           """
+         )}
+
+      strategy.authenticator_attachment == :cross_platform and :client_device in strategy.hints ->
+        {:error,
+         DslError.exception(
+           path: [:authentication, :strategies, strategy.name, :hints],
+           message: """
+           `hints #{inspect(strategy.hints)}` contradicts `authenticator_attachment :cross_platform`.
+
+           `:client_device` asks for this device's built-in authenticator, which
+           `:cross_platform` forbids. Drop `authenticator_attachment` (`hints`
+           supersedes it) or drop the `:client_device` hint.
+           """
+         )}
+
+      :hybrid in strategy.hints and strategy.timeout < 120_000 ->
+        IO.warn("""
+        The WebAuthn strategy offers the `:hybrid` hint with `timeout #{strategy.timeout}`.
+
+        A cross-device ceremony has to fit a QR scan, a Bluetooth handshake and a
+        prompt on the second device inside that window; under 120_000 ms it will
+        routinely expire mid-scan.
+        """)
+
+        :ok
+
+      true ->
+        :ok
+    end
+  end
+
+  # The sign-in challenge never lists credentials — the endpoint is public, so
+  # listing a submitted identity's credentials would disclose them — so
+  # sign-in, in either identity mode, can only use a credential the
+  # authenticator discovers by itself. Anything short of `:required` lets an
+  # authenticator create one it can't, and its owner is then registered with
+  # a passkey they can never sign in with. A warning rather than an error:
+  # `:preferred` still produces a discoverable credential on almost every
+  # current authenticator, the `discoverable` field records which ones
+  # didn't, and a strategy used only through `verify` (which does list the
+  # authenticated actor's credentials) is unaffected.
+  defp validate_resident_key(%{sign_in_enabled?: true, resident_key: resident_key} = strategy)
+       when resident_key != :required do
+    IO.warn("""
+    The WebAuthn strategy `#{inspect(strategy.name)}` signs users in with \
+    `resident_key #{inspect(resident_key)}`.
+
+    The sign-in challenge doesn't list a user's credentials (that would disclose
+    them to anyone who submits the identity), so sign-in can only use a
+    credential the authenticator discovers by itself. An authenticator honouring
+    `#{inspect(resident_key)}` may create one it can't, leaving its owner with a
+    passkey they can never sign in with. Use `resident_key :required` (the
+    default), or `sign_in_enabled? false` if this strategy is only a second factor.
+    """)
+
+    :ok
+  end
+
+  defp validate_resident_key(_strategy), do: :ok
+
+  defp validate_tokens_enabled(strategy, dsl_state) do
+    if AshAuthentication.Info.authentication_tokens_enabled?(dsl_state) do
+      :ok
+    else
+      {:error,
+       DslError.exception(
+         path: [:authentication, :strategies, strategy.name],
+         message: """
+         The WebAuthn strategy requires tokens to be enabled.
+
+         Add the following to your authentication block:
+
+             authentication do
+               tokens do
+                 enabled? true
+                 token_resource YourApp.Accounts.Token
+                 signing_secret YourApp.Secrets
+               end
+             end
+         """
+       )}
+    end
+  end
+
+  # Run after the actions are built, so they check whichever action ended up
+  # on the resource, built or user-declared.
+  defp validate_verify_action(%{verify_enabled?: false}, _dsl_state), do: :ok
+
+  defp validate_verify_action(strategy, dsl_state) do
+    case Resource.Info.action(dsl_state, strategy.verify_action_name) do
+      nil ->
+        {:error,
+         DslError.exception(
+           path: [:authentication, :strategies, strategy.name],
+           message: """
+           The WebAuthn strategy expects a `#{inspect(strategy.verify_action_name)}` read \
+           action on `#{inspect(strategy.resource)}` (auto-generated by the strategy's \
+           transformer when `verify_enabled? true`). It looks like the action is missing.
+           """
+         )}
+
+      _action ->
+        :ok
+    end
+  end
+
+  defp validate_register_action_manages_credential(%{registration_enabled?: false}, _dsl_state),
+    do: :ok
+
+  defp validate_register_action_manages_credential(strategy, dsl_state) do
+    case Resource.Info.action(dsl_state, strategy.register_action_name) do
+      nil ->
+        {:error,
+         DslError.exception(
+           path: [:authentication, :strategies, strategy.name],
+           message: """
+           The WebAuthn strategy expects a `#{inspect(strategy.register_action_name)}` create \
+           action on `#{inspect(strategy.resource)}` (auto-generated by the strategy's \
+           transformer when `registration_enabled? true`). It looks like the action is missing.
+           """
+         )}
+
+      action ->
+        if manages_credentials_relationship?(action, strategy.credentials_relationship_name) do
+          :ok
+        else
+          {:error,
+           DslError.exception(
+             path: [:authentication, :strategies, strategy.name],
+             message: """
+             The `#{inspect(strategy.register_action_name)}` action on \
+             `#{inspect(strategy.resource)}` does not manage the \
+             `#{inspect(strategy.credentials_relationship_name)}` relationship.
+
+             Without this, the WebAuthn credential would be created outside of the user's \
+             changeset/transaction, risking an orphaned user if credential creation fails.
+
+             Add the following to the action:
+
+                 change manage_relationship(:#{strategy.credentials_relationship_name}, type: :direct_control)
+             """
+           )}
+        end
+    end
+  end
+
+  @doc false
+  def manages_credentials_relationship?(action, relationship_name) do
+    Enum.any?(action.changes, fn
+      %{change: {Ash.Resource.Change.ManageRelationship, opts}} ->
+        opts[:relationship] == relationship_name
+
+      _ ->
+        false
+    end)
+  end
+
+  # WebAuthn registration creates a user without a password, so when the
+  # password strategy also exists on the same resource, `hashed_password` must
+  # be nil-able. Surface the conflict at compile time instead of at the first
+  # registration attempt.
+  defp validate_hashed_password_optional(strategy, dsl_state) do
+    with true <- strategy.registration_enabled?,
+         true <- AshAuthentication.Info.strategy_enabled?(dsl_state, :password),
+         %{allow_nil?: false} <- Resource.Info.attribute(dsl_state, :hashed_password) do
+      {:error,
+       DslError.exception(
+         path: [:authentication, :strategies, strategy.name],
+         message: """
+         The `:hashed_password` attribute is `allow_nil? false`, but the WebAuthn
+         strategy registers users without a password. Both strategies can coexist
+         on the same resource only if `:hashed_password` is nil-able.
+
+         Update the attribute on `#{inspect(strategy.resource)}`:
+
+             attribute :hashed_password, :string do
+               sensitive? true
+             end
+
+         (i.e. drop the `allow_nil? false` line — the default is `true`.)
+         """
+       )}
+    else
+      _ -> :ok
+    end
+  end
+
+  # The adapter must be usable as configured.
   #
   # The adapter is in `no_depend_modules`, so the resource doesn't depend on
   # it and nothing orders their compilation. `Code.ensure_compiled/1` waits
