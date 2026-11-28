@@ -137,6 +137,12 @@ defmodule AshAuthentication.Strategy.WebAuthn.HelpersTest do
       assert context == %{tenant: "acme"}
     end
 
+    test "a nil context is no context" do
+      assert "acme.example.com" = Helpers.resolve_rp_id(recording_strategy([]), "acme", nil)
+      assert_received {:secret_context, :rp_id, context}
+      assert context == %{tenant: "acme"}
+    end
+
     test "the caller's context with the tenant added, so a plug's conn comes through" do
       context = %{conn: %Plug.Conn{}, request_id: "r1"}
 

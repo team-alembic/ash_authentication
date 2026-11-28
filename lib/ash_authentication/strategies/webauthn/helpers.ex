@@ -46,7 +46,7 @@ defmodule AshAuthentication.Strategy.WebAuthn.Helpers do
   The context a Secret module receives, see the module documentation. The
   tenant is added under `:tenant` by this module.
   """
-  @type context :: map
+  @type context :: map | nil
 
   @doc """
   Resolve the Relying Party ID, which may be static or dynamic per tenant.
@@ -152,7 +152,11 @@ defmodule AshAuthentication.Strategy.WebAuthn.Helpers do
 
   # The tenant the function and MFA forms receive is the one the Secret sees,
   # whatever the caller's context says. Ash's `:private` context is the
-  # framework's own and is not part of the contract.
+  # framework's own and is not part of the contract. A `nil` context (e.g.
+  # `context: Ash.PlugHelpers.get_context(conn)` with nothing set) is no
+  # context.
+  defp secret_context(tenant, nil), do: %{tenant: tenant}
+
   defp secret_context(tenant, context) when is_map(context) do
     context
     |> Map.delete(:private)
