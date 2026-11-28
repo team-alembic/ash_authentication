@@ -416,7 +416,7 @@ defmodule AshAuthentication.Strategy.WebAuthn do
     rp_name: nil,
     origin: nil,
     identity_field: :email,
-    require_identity?: nil,
+    require_identity?: true,
     authenticator_attachment: nil,
     hints: [],
     allow_hint_override?: false,
