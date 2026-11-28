@@ -232,6 +232,23 @@ defmodule AshAuthentication.Strategy.WebAuthn.TransformerTest do
       assert error.message =~ "https://b.example.com/auth"
     end
 
+    test "accepts a wildcard entry" do
+      output =
+        capture_io(:stderr, fn ->
+          compile_pair!(origin: ~s(origin ["https://example.com", "https://*.example.com"]))
+        end)
+
+      refute output =~ "origin"
+    end
+
+    test "fails the build on a wildcard over a top-level domain" do
+      error =
+        assert_raise DslError, fn -> compile_pair!(origin: ~s(origin "https://*.app")) end
+
+      assert error.message =~ "at least two"
+      assert error.message =~ "https://*.app"
+    end
+
     test "fails the build on an empty origin list" do
       error = assert_raise DslError, fn -> compile_pair!(origin: "origin []") end
       assert error.message =~ "would accept no origin at all"

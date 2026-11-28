@@ -111,6 +111,46 @@ defmodule AshAuthentication.Strategy.WebAuthn.OriginPolicyTest do
     end
   end
 
+  describe "with a wildcard in the allowlist" do
+    setup %{strategy: strategy},
+      do: %{
+        strategy: %{
+          strategy
+          | origin: ["https://example.com", "https://*.example.com"],
+            rp_id: @rp_id
+        }
+      }
+
+    test "a passkey registered on one subdomain signs in on another and on the domain", %{
+      strategy: strategy
+    } do
+      passkey = register!(strategy, "https://account.example.com", "wildcard@example.com")
+
+      assert {:ok, _} =
+               sign_in(strategy, passkey, "https://api.example.com", "wildcard@example.com")
+
+      assert {:ok, _} =
+               sign_in(strategy, passkey, "https://example.com", "wildcard@example.com",
+                 sign_count: 2
+               )
+    end
+
+    test "another host is rejected at registration and at sign-in", %{strategy: strategy} do
+      assert {:error, %AuthenticationFailed{}} =
+               register(strategy, "https://evilexample.com", "wildcard-evil@example.com")
+
+      passkey = register!(strategy, "https://account.example.com", "wildcard-evil2@example.com")
+
+      assert {:error, %AuthenticationFailed{}} =
+               sign_in(
+                 strategy,
+                 passkey,
+                 "https://example.com.evil.com",
+                 "wildcard-evil2@example.com"
+               )
+    end
+  end
+
   describe "with a per-tenant origin function" do
     setup %{strategy: strategy} do
       %{
@@ -221,7 +261,7 @@ defmodule AshAuthentication.Strategy.WebAuthn.OriginPolicyTest do
         origin: client_origin,
         rp_id: Keyword.get(opts, :rp_id, @rp_id),
         challenge_bytes: challenge_bytes(challenge_conn),
-        sign_count: 1
+        sign_count: Keyword.get(opts, :sign_count, 1)
       )
 
     :post

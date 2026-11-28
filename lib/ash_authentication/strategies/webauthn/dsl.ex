@@ -132,9 +132,11 @@ defmodule AshAuthentication.Strategy.WebAuthn.Dsl do
           - `rp_id` = domain only (e.g. `"example.com"`)
           - `origin` = full URL (e.g. `"https://example.com"` or `"https://localhost:4001"`)
 
-          **When set**, the browser's origin must match one of the configured origins
-          exactly, port included. The request that minted the challenge plays no part,
-          so this works unchanged behind a TLS-terminating proxy.
+          **When set**, the browser's origin must match one of the configured origins:
+          scheme, host and port. Entries are compared the way browsers serialise an
+          origin, so case, the scheme's default port and a trailing `/` make no
+          difference. The request that minted the challenge plays no part, so this
+          works unchanged behind a TLS-terminating proxy.
 
           **When not set** (the default), an origin is accepted when its scheme is
           `https` and its host is the `rp_id` or a subdomain of it, on any port —
@@ -150,6 +152,16 @@ defmodule AshAuthentication.Strategy.WebAuthn.Dsl do
           **Several:**
 
               origin ["https://app.example.com", "https://admin.example.com"]
+
+          **Any subdomain** — a leading `*.` label matches any subdomain at any
+          depth, on the entry's scheme and port, but not the domain itself. At least
+          two labels must follow it (`*.localhost` excepted):
+
+              origin ["https://example.com", "https://*.example.com"]
+
+          A malformed literal entry fails the build. A dynamic value is only known
+          per ceremony and isn't checked; an entry that isn't an origin matches
+          nothing.
 
           **Dynamic (multi-tenant)** — a 1-arity function or MFA of the tenant
           returning a string or list:

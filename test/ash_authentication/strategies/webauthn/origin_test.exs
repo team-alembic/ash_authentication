@@ -225,6 +225,127 @@ defmodule AshAuthentication.Strategy.WebAuthn.OriginTest do
     end
   end
 
+  # The Relying Party "MUST validate the origin member of the client data"
+  # and "MUST NOT accept unexpected values", but "Validation MAY be
+  # performed by exact string matching or any other method as needed by the
+  # Relying Party": https://www.w3.org/TR/webauthn-3/#sctn-validating-origin,
+  # applied at https://www.w3.org/TR/webauthn-3/#rp-op-registering-a-new-credential-step-origin
+  # and https://www.w3.org/TR/webauthn-3/#rp-op-verifying-assertion-step-origin.
+  #
+  # What the browser puts in `origin` is "The serialization of callerOrigin"
+  # (https://www.w3.org/TR/webauthn-3/#dom-collectedclientdata-origin): the
+  # ASCII serialisation of an origin, scheme "://" host, then ":" port only
+  # when the origin's port is non-null
+  # (https://html.spec.whatwg.org/multipage/browsers.html#ascii-serialisation-of-an-origin).
+  # The URL parser lowercases an ASCII host (https://url.spec.whatwg.org/#idna)
+  # and leaves the port null when it is the scheme's default, 80 for http and
+  # 443 for https (https://url.spec.whatwg.org/#default-port,
+  # https://url.spec.whatwg.org/#port-state). So entries are compared in that
+  # form, whatever case or explicit default port they were written with.
+  describe "allowed?/2 with an allowlist, normalised as a browser serialises an origin" do
+    test "an entry's case doesn't matter, since the browser's origin is in lower case" do
+      assert Origin.allowed?("https://app.example.com", %{allow: ["HTTPS://App.Example.COM"]})
+    end
+
+    test "the scheme's default port is the same origin as no port, either way round" do
+      assert Origin.allowed?("https://example.com", %{allow: ["https://example.com:443"]})
+      assert Origin.allowed?("http://localhost", %{allow: ["http://localhost:80"]})
+      assert Origin.allowed?("https://example.com:443", %{allow: ["https://example.com"]})
+    end
+
+    test "any other port still has to match" do
+      refute Origin.allowed?("https://example.com", %{allow: ["https://example.com:4001"]})
+      refute Origin.allowed?("https://example.com:4001", %{allow: ["https://example.com"]})
+      refute Origin.allowed?("https://example.com:80", %{allow: ["https://example.com"]})
+    end
+
+    test "the scheme still has to match" do
+      refute Origin.allowed?("http://example.com", %{allow: ["https://example.com"]})
+    end
+
+    test "an entry's trailing slash is ignored" do
+      assert Origin.allowed?("https://example.com", %{allow: ["https://example.com/"]})
+    end
+
+    # An origin has no path, so a serialised one never ends in "/".
+    test "the browser's origin itself may not have a path" do
+      refute Origin.allowed?("https://example.com/", %{allow: ["https://example.com"]})
+    end
+
+    # A dynamic origin isn't checked when the application compiles; one that
+    # can't be an origin simply matches nothing.
+    test "an entry that can't be an origin matches nothing" do
+      allow = %{allow: ["https://example.com/auth", "example.com", "", "https://"]}
+
+      refute Origin.allowed?("https://example.com", allow)
+    end
+  end
+
+  # The spec's example of a structural check: "A web application served at a
+  # large set of domains that changes often might parse origin structurally
+  # and require that the URL scheme is https and that the authority equals
+  # or is any subdomain of the RP ID"
+  # (https://www.w3.org/TR/webauthn-3/#sctn-validating-origin), with a pointer
+  # to the risk of admitting every subdomain
+  # (https://www.w3.org/TR/webauthn-3/#sctn-code-injection). A `*.` entry
+  # expresses the subdomain half of that; the domain itself is a separate
+  # entry, so an application can admit one without the other.
+  describe "allowed?/2 with a wildcard entry" do
+    @wildcard %{allow: ["https://*.secretsanta.app"]}
+
+    test "matches any subdomain, at any depth" do
+      assert Origin.allowed?("https://api.secretsanta.app", @wildcard)
+      assert Origin.allowed?("https://account.secretsanta.app", @wildcard)
+      assert Origin.allowed?("https://eu.api.secretsanta.app", @wildcard)
+    end
+
+    test "doesn't match the domain itself, which is listed alongside when wanted" do
+      refute Origin.allowed?("https://secretsanta.app", @wildcard)
+
+      both = %{allow: ["https://secretsanta.app", "https://*.secretsanta.app"]}
+      assert Origin.allowed?("https://secretsanta.app", both)
+      assert Origin.allowed?("https://account.secretsanta.app", both)
+    end
+
+    test "doesn't match look-alikes" do
+      refute Origin.allowed?("https://evilsecretsanta.app", @wildcard)
+      refute Origin.allowed?("https://secretsanta.app.evil.com", @wildcard)
+      refute Origin.allowed?("https://api.secretsanta.apps", @wildcard)
+    end
+
+    test "keeps the entry's scheme and port" do
+      refute Origin.allowed?("http://api.secretsanta.app", @wildcard)
+      refute Origin.allowed?("https://api.secretsanta.app:4001", @wildcard)
+      assert Origin.allowed?("https://api.secretsanta.app:443", @wildcard)
+
+      with_port = %{allow: ["https://*.secretsanta.app:4001"]}
+      assert Origin.allowed?("https://api.secretsanta.app:4001", with_port)
+      refute Origin.allowed?("https://api.secretsanta.app", with_port)
+    end
+
+    test "is normalised like any other entry" do
+      assert Origin.allowed?("https://api.secretsanta.app", %{
+               allow: ["HTTPS://*.SecretSanta.app/"]
+             })
+    end
+
+    test "allows *.localhost for development" do
+      assert Origin.allowed?("http://app.localhost:4000", %{allow: ["http://*.localhost:4000"]})
+    end
+
+    # A wildcard is configuration; a browser never reports one.
+    test "a wildcard in the browser's origin matches nothing" do
+      refute Origin.allowed?("https://*.secretsanta.app", @wildcard)
+      refute Origin.allowed?("https://*.secretsanta.app", %{allow: ["https://*.secretsanta.app"]})
+    end
+
+    test "reads the string-keyed form a JSON session store produces" do
+      assert Origin.allowed?("https://api.secretsanta.app", %{
+               "allow" => ["https://*.secretsanta.app"]
+             })
+    end
+  end
+
   describe "well_formed?/1" do
     test "accepts scheme, host and optional port" do
       assert Origin.well_formed?("https://example.com")
@@ -232,14 +353,43 @@ defmodule AshAuthentication.Strategy.WebAuthn.OriginTest do
       assert Origin.well_formed?("http://localhost:4000")
     end
 
+    test "accepts what it normalises: case, a default port, a trailing slash" do
+      assert Origin.well_formed?("HTTPS://Example.com")
+      assert Origin.well_formed?("https://example.com:443")
+      assert Origin.well_formed?("https://example.com/")
+    end
+
+    test "accepts a leading *. label with at least two labels after it" do
+      assert Origin.well_formed?("https://*.example.com")
+      assert Origin.well_formed?("https://*.example.co.uk:4001")
+      assert Origin.well_formed?("http://*.localhost:4000")
+    end
+
+    test "rejects a wildcard anywhere else, or over a top-level domain" do
+      refute Origin.well_formed?("https://*.app")
+      refute Origin.well_formed?("https://*.com")
+      refute Origin.well_formed?("https://*")
+      refute Origin.well_formed?("https://a*.example.com")
+      refute Origin.well_formed?("https://api.*.example.com")
+      refute Origin.well_formed?("https://*.*.example.com")
+      refute Origin.well_formed?("https://*example.com")
+    end
+
     test "rejects paths, queries, credentials, other schemes and non-strings" do
-      refute Origin.well_formed?("https://example.com/")
       refute Origin.well_formed?("https://example.com/auth")
       refute Origin.well_formed?("https://example.com?x")
+      refute Origin.well_formed?("https://example.com#x")
       refute Origin.well_formed?("https://user:pw@example.com")
       refute Origin.well_formed?("example.com")
       refute Origin.well_formed?("wss://example.com")
       refute Origin.well_formed?(nil)
+    end
+
+    # Browsers send an internationalised domain in its ASCII (`xn--`) form,
+    # so a Unicode entry could never match.
+    test "rejects a host that isn't ASCII" do
+      refute Origin.well_formed?("https://bücher.example")
+      assert Origin.well_formed?("https://xn--bcher-kva.example")
     end
   end
 

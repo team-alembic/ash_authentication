@@ -193,9 +193,12 @@ defmodule AshAuthentication.Strategy.WebAuthn.Transformer do
          DslError.exception(
            path: [:authentication, :strategies, strategy.name, :origin],
            message: """
-           `origin` entries must be web origins — a scheme, a host and an optional \
-           port, with no path (e.g. `"https://app.example.com"` or \
-           `"https://localhost:4001"`). These are not: #{inspect(malformed)}
+           `origin` entries must be web origins — an `http` or `https` scheme, an \
+           ASCII host and an optional port, with no path (e.g. \
+           `"https://app.example.com"` or `"https://localhost:4001"`). A host may \
+           start with a `*.` label to match any subdomain, with at least two \
+           labels after it (`"https://*.example.com"`). These are not: \
+           #{inspect(malformed)}
            """
          )}
 

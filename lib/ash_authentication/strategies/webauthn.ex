@@ -103,12 +103,20 @@ defmodule AshAuthentication.Strategy.WebAuthn do
   separately, so phishing protection does not rest on the origin alone.
 
   **`origin` set**: an allowlist. The browser's origin must match one of the
-  configured origins exactly, port included.
+  configured origins: scheme, host and port, compared the way browsers
+  serialise an origin (so case and the default port don't matter).
 
   ### Narrowing to specific hosts
 
       origin "https://app.example.com"
       origin ["https://app.example.com", "https://admin.example.com"]
+
+  ### Any subdomain
+
+  A leading `*.` label matches any subdomain, on the entry's scheme and port,
+  but not the domain itself:
+
+      origin ["https://example.com", "https://*.example.com"]
 
   ### Development on a non-standard port
 
@@ -368,10 +376,11 @@ defmodule AshAuthentication.Strategy.WebAuthn do
 
   ## Gotchas
 
-  - **A configured `origin` is an exact-match allowlist**, port included: with
-    `origin "https://example.com"` a ceremony from `https://app.example.com` or
-    `https://example.com:4001` is rejected. Leave it unset to accept every `https`
-    origin on the `rp_id` or a subdomain of it, or list every origin you serve.
+  - **A configured `origin` is an allowlist matching scheme, host and port**:
+    with `origin "https://example.com"` a ceremony from `https://app.example.com`
+    or `https://example.com:4001` is rejected. Leave it unset to accept every
+    `https` origin on the `rp_id` or a subdomain of it, or list every origin you
+    serve (`https://*.example.com` covers the subdomains).
   - **The request's scheme, host and port are never consulted**, so a proxy needs no
     `Plug.RewriteOn` for WebAuthn's sake, and callers of the `Actions` challenge
     functions must not pass `origin:` (they raise if one does).

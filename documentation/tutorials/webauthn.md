@@ -280,7 +280,7 @@ Set `:webauthn_origin` in an environment's config when that environment should
 accept **only** particular origins: for example, a public site whose RP ID also
 covers subdomains you don't want ceremonies on, or a development setup pinned
 to one port. The value is a string or a list of strings, and becomes an
-**exact-match allowlist, port included**:
+**allowlist that matches scheme, host and port**:
 
 ```elixir
 # config/dev.exs: only the Phoenix server, over http and the https dev cert
@@ -304,19 +304,59 @@ With `WEBAUTHN_ORIGIN="https://example.com,https://app.example.com"` that
 accepts exactly those two. With the variable undefined the list is empty, and
 the default applies.
 
-Write origins the way browsers serialize them:
-- a scheme, a host and an optional port, with no path and **no trailing
-  slash**;
-- the default port left out (`https://example.com`, not
-  `https://example.com:443`).
+An entry is an `http` or `https` scheme, an ASCII host and an optional port,
+with no path. Entries are compared the way browsers serialise an origin, so
+case and the scheme's default port make no difference:
+`HTTPS://Example.com`, `https://example.com:443` and `https://example.com/`
+all mean `https://example.com`. Any other port must be listed. Write an
+internationalised domain in its `xn--` form, which is what browsers send.
 
 Every entry must still be on the `rp_id` or a subdomain of it: a browser won't
 use the RP ID anywhere else, so listing another domain doesn't make it work.
 
 A literal `origin "https://example.com"` (or a list) on the strategy also
-works, and is checked at compile time. So is a 1-arity function or MFA of the
-tenant, for [multi-tenant](#multi-tenant) setups. A Secret, function or MFA is
-resolved per ceremony. See `AshAuthentication.Strategy.WebAuthn.Origin`.
+works, and a malformed entry in it fails the build. A 1-arity function or MFA
+of the tenant works too, for [multi-tenant](#multi-tenant) setups. A Secret,
+function or MFA is resolved per ceremony, so nothing checks its value before
+then: make sure it returns well-formed origins, since an entry that isn't one
+matches nothing. See `AshAuthentication.Strategy.WebAuthn.Origin`.
+
+### One app on several subdomains
+
+A passkey belongs to its `rp_id`, and a browser lets any page on that domain
+or a subdomain of it use the passkey. So for an app served at
+`secretsanta.app`, `account.secretsanta.app` and `api.secretsanta.app`, set
+the `rp_id` to the shared parent domain:
+
+```elixir
+webauthn do
+  rp_id "secretsanta.app"
+  # ...
+end
+```
+
+A passkey registered on any of them then works on all of them. With `origin`
+unset, which is the default, the server accepts any `https` origin on
+`secretsanta.app` or a subdomain of it, so nothing else is needed. To admit
+only some, list them; a `*.` label matches any subdomain at any depth, on the
+entry's scheme and port, but not the domain itself:
+
+```elixir
+config :my_app,
+  webauthn_origin: ["https://secretsanta.app", "https://*.secretsanta.app"]
+```
+
+The origin is the page the ceremony runs in, not the server it posts to: a
+sign-in form on `account.secretsanta.app` that posts to `api.secretsanta.app`
+reports `https://account.secretsanta.app`. Admitting every subdomain also
+admits any page an attacker manages to serve on one, so prefer listing them
+when the set is small; see the spec's
+[validating the origin](https://www.w3.org/TR/webauthn-3/#sctn-validating-origin)
+and [code injection](https://www.w3.org/TR/webauthn-3/#sctn-code-injection)
+sections. Sites on different registrable domains (`secretsanta.app` and
+`secretsanta.se`) can't share an RP ID this way at all; that takes the
+[related origins](https://www.w3.org/TR/webauthn-3/#sctn-related-origins)
+`/.well-known/webauthn` document, which this strategy doesn't serve.
 
 > #### Phoenix checks origins too {: .info}
 >
