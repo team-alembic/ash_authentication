@@ -141,6 +141,11 @@ defmodule AshAuthentication.Strategy.WebAuthn.CredentialLabelTest do
       assert [%{label: "Security Key"}, %{label: "Security Key"}] = credentials(ctx.stock, user)
     end
 
+    test "a blank name counts as none", ctx do
+      {{:ok, user}, _passkey} = WebAuthnCeremony.register(ctx.stock, %{"label" => " \t "})
+      assert [%{label: "Security Key"}] = credentials(ctx.stock, user)
+    end
+
     test "a given name is stored as given", ctx do
       {{:ok, user}, _passkey} = WebAuthnCeremony.register(ctx.stock, %{"label" => "Phone"})
       assert [%{label: "Phone"}] = credentials(ctx.stock, user)

@@ -825,11 +825,15 @@ defmodule AshAuthentication.Strategy.WebAuthn.Actions do
   # An unnamed passkey takes the label attribute's own default: the
   # extension's `"Security Key"` on a resource that doesn't declare `label`,
   # the resource's own (or none, for a UI that translates the fallback)
-  # otherwise. Forcing a literal here would overrule both.
-  defp maybe_put_label(attrs, _strategy, label) when label in [nil, ""], do: attrs
+  # otherwise. Forcing a literal here would overrule both. A blank label
+  # counts as none: Ash would trim it to `nil` and set that explicitly.
+  defp maybe_put_label(attrs, _strategy, nil), do: attrs
 
-  defp maybe_put_label(attrs, strategy, label),
-    do: Map.put(attrs, WebAuthn.label_field(strategy), label)
+  defp maybe_put_label(attrs, strategy, label) do
+    if is_binary(label) and String.trim(label) == "",
+      do: attrs,
+      else: Map.put(attrs, WebAuthn.label_field(strategy), label)
+  end
 
   # The `credProps` client extension result, passed by the client as it
   # came from `getClientExtensionResults()`. Client-reported (not
