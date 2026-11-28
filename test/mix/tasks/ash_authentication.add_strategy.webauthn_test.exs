@@ -424,6 +424,17 @@ defmodule Mix.Tasks.AshAuthentication.AddStrategy.WebauthnTest do
     assert diff =~ "hints([:hybrid, :security_key])"
   end
 
+  test "`ash_authentication.add_strategy webauthn` forwards `--no-config`", %{igniter: igniter} do
+    result =
+      Igniter.compose_task(igniter, "ash_authentication.add_strategy", ["webauthn", "--no-config"])
+
+    for config <- ["config/dev.exs", "config/test.exs", "config/runtime.exs"] do
+      refute diff(result, only: config) =~ "webauthn"
+    end
+
+    assert diff(result) =~ "rp_id(Test.Secrets)"
+  end
+
   test "default mode emits `require_identity? true`", %{igniter: igniter} do
     result =
       igniter
