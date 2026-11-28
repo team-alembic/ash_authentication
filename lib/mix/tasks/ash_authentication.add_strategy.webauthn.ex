@@ -223,7 +223,7 @@ if Code.ensure_loaded?(Igniter) do
       do: generate_credential_resource(igniter, credential_resource, options)
 
     defp generate_credential_resource(igniter, credential_resource, options) do
-      extensions = data_layer_extension()
+      extensions = credential_resource_extensions()
 
       igniter
       |> Igniter.compose_task("ash.gen.resource", [
@@ -604,7 +604,10 @@ if Code.ensure_loaded?(Igniter) do
       |> Enum.map_join(" ", &String.capitalize/1)
     end
 
-    defp data_layer_extension do
+    # The `--extend` list `ash.gen.resource` gets for the credential resource:
+    # the credential extension, the policy authorizer, and the data layer if
+    # one is installed.
+    defp credential_resource_extensions do
       case data_layer_section() do
         nil -> "AshAuthentication.WebAuthnCredential,Ash.Policy.Authorizer"
         section -> "AshAuthentication.WebAuthnCredential,Ash.Policy.Authorizer,#{section}"
