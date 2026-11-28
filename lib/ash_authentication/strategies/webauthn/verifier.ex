@@ -24,7 +24,7 @@ defmodule AshAuthentication.Strategy.WebAuthn.Verifier do
          :ok <- validate_credential_resource_shape(strategy, dsl_state),
          :ok <- validate_hints(strategy),
          :ok <- validate_resident_key(strategy),
-         :ok <- validate_tokens_enabled(dsl_state),
+         :ok <- validate_tokens_enabled(strategy, dsl_state),
          :ok <- validate_verify_action(strategy, dsl_state),
          :ok <- validate_register_action_manages_credential(strategy, dsl_state),
          :ok <- CustomFields.verify_secret_confirmations(strategy, dsl_state) do
@@ -57,12 +57,12 @@ defmodule AshAuthentication.Strategy.WebAuthn.Verifier do
     end
   end
 
-  defp validate_rp_id(%{rp_id: rp_id}) when is_binary(rp_id) do
+  defp validate_rp_id(%{rp_id: rp_id} = strategy) when is_binary(rp_id) do
     cond do
       String.starts_with?(rp_id, "http://") or String.starts_with?(rp_id, "https://") ->
         {:error,
          DslError.exception(
-           path: [:authentication, :strategies, :webauthn],
+           path: [:authentication, :strategies, strategy.name, :rp_id],
            message:
              "rp_id must be a domain name without protocol prefix (e.g. \"example.com\", not \"https://example.com\")"
          )}
@@ -70,7 +70,7 @@ defmodule AshAuthentication.Strategy.WebAuthn.Verifier do
       String.contains?(rp_id, "/") ->
         {:error,
          DslError.exception(
-           path: [:authentication, :strategies, :webauthn],
+           path: [:authentication, :strategies, strategy.name, :rp_id],
            message:
              "rp_id must be a domain name without paths (e.g. \"example.com\", not \"example.com/auth\")"
          )}
@@ -129,7 +129,7 @@ defmodule AshAuthentication.Strategy.WebAuthn.Verifier do
       strategy.authenticator_attachment == :platform and roaming != [] ->
         {:error,
          DslError.exception(
-           path: [:authentication, :strategies, :webauthn, :hints],
+           path: [:authentication, :strategies, strategy.name, :hints],
            message: """
            `hints #{inspect(strategy.hints)}` contradicts `authenticator_attachment :platform`.
 
@@ -142,9 +142,9 @@ defmodule AshAuthentication.Strategy.WebAuthn.Verifier do
       strategy.authenticator_attachment == :cross_platform and :client_device in strategy.hints ->
         {:error,
          DslError.exception(
-           path: [:authentication, :strategies, :webauthn, :hints],
+           path: [:authentication, :strategies, strategy.name, :hints],
            message: """
-           `hints [:client_device]` contradicts `authenticator_attachment :cross_platform`.
+           `hints #{inspect(strategy.hints)}` contradicts `authenticator_attachment :cross_platform`.
 
            `:client_device` asks for this device's built-in authenticator, which
            `:cross_platform` forbids. Drop `authenticator_attachment` (`hints`
@@ -197,10 +197,10 @@ defmodule AshAuthentication.Strategy.WebAuthn.Verifier do
 
   defp validate_resident_key(_strategy), do: :ok
 
-  defp validate_credential_resource(%{credential_resource: nil}) do
+  defp validate_credential_resource(%{credential_resource: nil} = strategy) do
     {:error,
      DslError.exception(
-       path: [:authentication, :strategies, :webauthn],
+       path: [:authentication, :strategies, strategy.name, :credential_resource],
        message: "credential_resource is required"
      )}
   end
@@ -299,13 +299,13 @@ defmodule AshAuthentication.Strategy.WebAuthn.Verifier do
     end
   end
 
-  defp validate_tokens_enabled(dsl_state) do
+  defp validate_tokens_enabled(strategy, dsl_state) do
     if AshAuthentication.Info.authentication_tokens_enabled?(dsl_state) do
       :ok
     else
       {:error,
        DslError.exception(
-         path: [:authentication, :strategies, :webauthn],
+         path: [:authentication, :strategies, strategy.name],
          message: """
          The WebAuthn strategy requires tokens to be enabled.
 
