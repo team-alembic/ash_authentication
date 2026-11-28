@@ -471,6 +471,23 @@ defmodule Mix.Tasks.AshAuthentication.AddStrategy.WebauthnTest do
     refute diff(second_run, only: "lib/test/accounts/user.ex") =~ "webauthn :webauthn"
   end
 
+  test "is idempotent with `--name` too", %{igniter: igniter} do
+    igniter =
+      igniter
+      |> Igniter.compose_task("ash_authentication.add_strategy.webauthn", ["--name", "passkey"])
+      |> apply_igniter!()
+
+    second_run =
+      Igniter.compose_task(igniter, "ash_authentication.add_strategy.webauthn", [
+        "--name",
+        "passkey"
+      ])
+
+    assert second_run.issues == []
+
+    refute diff(second_run, only: "lib/test/accounts/user.ex") =~ "webauthn :passkey"
+  end
+
   # `user_relationship_name` lives on the credential resource's
   # `webauthn_credential` DSL and nowhere else — the strategy reads it back
   # off the credential resource, and the `has_many` it builds on the user

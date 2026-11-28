@@ -454,7 +454,7 @@ if Code.ensure_loaded?(Igniter) do
       AshAuthentication.Igniter.add_new_strategy(
         igniter,
         options[:user],
-        options[:name],
+        :webauthn,
         options[:name],
         strategy_block(credential_resource, secrets_module, options)
       )
