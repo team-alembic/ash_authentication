@@ -30,6 +30,8 @@ defmodule AshAuthentication.Strategy.WebAuthn.Adapter do
   * `c:check_dependencies/0` — whether the backend is usable at all. The
     strategy's compile-time verifier calls it, so a missing library is
     reported where it is configured and only for the adapter that needs it.
+    Spark reports verifier errors as compile warnings, so the build only
+    fails on one under `--warnings-as-errors`.
   * `c:pub_key_cred_params/0` — the signature algorithms the backend can
     verify, advertised to the browser as `pubKeyCredParams` on every
     registration challenge. An authenticator only creates credentials with

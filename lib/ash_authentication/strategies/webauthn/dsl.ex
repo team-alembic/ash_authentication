@@ -48,7 +48,7 @@ defmodule AshAuthentication.Strategy.WebAuthn.Dsl do
         credential_resource: [
           type: {:or, [:atom, {:behaviour, Ash.Resource}]},
           doc:
-            "The Ash resource used to store WebAuthn credentials. Must have `credential_id` (binary), `public_key` (binary), and `sign_count` (integer) attributes, plus a `belongs_to` relationship to the user resource.",
+            "The Ash resource used to store WebAuthn credentials. It must use the `AshAuthentication.WebAuthnCredential` extension, which builds its attributes, its `belongs_to` to the user resource, its identity and its actions.",
           required: true
         ],
         rp_id: [

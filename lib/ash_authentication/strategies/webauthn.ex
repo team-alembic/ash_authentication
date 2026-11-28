@@ -50,7 +50,7 @@ defmodule AshAuthentication.Strategy.WebAuthn do
 
     attributes do
       uuid_primary_key :id
-      attribute :email, :ci_string, allow_nil?: false
+      attribute :email, :ci_string, allow_nil?: false, public?: true
     end
 
     authentication do
@@ -126,8 +126,9 @@ defmodule AshAuthentication.Strategy.WebAuthn do
 
   You must define a separate Ash resource to store WebAuthn credentials. Add the
   `AshAuthentication.WebAuthnCredential` extension and it will automatically scaffold
-  the required attributes (`credential_id`, `public_key`, `sign_count`, `label`,
-  `last_used_at`), the `belongs_to` relationship back to the user resource, the
+  the required attributes (`credential_id`, `public_key`, `sign_count`,
+  `user_handle`, `transports`, `backup_eligible`, `backed_up`, `discoverable`,
+  `label` and `last_used_at`), the `belongs_to` relationship back to the user resource, the
   unique identity on `credential_id`, and all four CRUD actions. The matching
   `has_many :webauthn_credentials` relationship on the user resource is scaffolded
   by the `webauthn` strategy itself. Either relationship can still be declared by
@@ -152,10 +153,6 @@ defmodule AshAuthentication.Strategy.WebAuthn do
 
     policies do
       bypass AshAuthentication.Checks.AshAuthenticationInteraction do
-        authorize_if always()
-      end
-
-      policy always() do
         authorize_if always()
       end
     end

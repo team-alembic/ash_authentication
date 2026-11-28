@@ -664,8 +664,10 @@ defmodule AshAuthentication.Strategy.WebAuthn.Actions do
     for `add_credential_max_authentication_age`; see
     `AshAuthentication.Strategy.WebAuthn.RecentAuthentication`
 
-  Fails without touching the challenge when `add_credential_enabled?` is
-  off or the user hasn't authenticated recently enough.
+  Fails before verifying the attestation when `add_credential_enabled?` is
+  off or the user hasn't authenticated recently enough. Over HTTP the plug
+  has already used up the challenge by then, so the client needs a new one
+  after signing in again.
   """
   @spec add_credential(WebAuthn.t(), map, keyword) ::
           {:ok, Ash.Resource.Record.t()} | {:error, any}

@@ -47,7 +47,7 @@ defmodule MyApp.Accounts.User do
 
   attributes do
     uuid_primary_key :id
-    attribute :email, :ci_string, allow_nil?: false
+    attribute :email, :ci_string, allow_nil?: false, public?: true
   end
 
   authentication do
@@ -123,8 +123,9 @@ own scheme, host and port play no part.
 
 You must define a separate Ash resource to store WebAuthn credentials. Add the
 `AshAuthentication.WebAuthnCredential` extension and it will automatically scaffold
-the required attributes (`credential_id`, `public_key`, `sign_count`, `label`,
-`last_used_at`), the `belongs_to` relationship back to the user resource, the
+the required attributes (`credential_id`, `public_key`, `sign_count`,
+`user_handle`, `transports`, `backup_eligible`, `backed_up`, `discoverable`,
+`label` and `last_used_at`), the `belongs_to` relationship back to the user resource, the
 unique identity on `credential_id`, and all four CRUD actions. The matching
 `has_many :webauthn_credentials` relationship on the user resource is scaffolded
 by the `webauthn` strategy itself. Either relationship can still be declared by
@@ -149,10 +150,6 @@ defmodule MyApp.Accounts.Credential do
 
   policies do
     bypass AshAuthentication.Checks.AshAuthenticationInteraction do
-      authorize_if always()
-    end
-
-    policy always() do
       authorize_if always()
     end
   end
@@ -437,7 +434,7 @@ end
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
-| [`credential_resource`](#authentication-strategies-webauthn-credential_resource){: #authentication-strategies-webauthn-credential_resource .spark-required} | `atom \| module` |  | The Ash resource used to store WebAuthn credentials. Must have `credential_id` (binary), `public_key` (binary), and `sign_count` (integer) attributes, plus a `belongs_to` relationship to the user resource. |
+| [`credential_resource`](#authentication-strategies-webauthn-credential_resource){: #authentication-strategies-webauthn-credential_resource .spark-required} | `atom \| module` |  | The Ash resource used to store WebAuthn credentials. It must use the `AshAuthentication.WebAuthnCredential` extension, which builds its attributes, its `belongs_to` to the user resource, its identity and its actions. |
 | [`rp_id`](#authentication-strategies-webauthn-rp_id){: #authentication-strategies-webauthn-rp_id .spark-required} | `String.t \| (any -> any) \| mfa \| (any, any -> any) \| module` |  | Relying Party ID - your domain name (e.g. "example.com"). For multi-tenant setups, pass an MFA tuple or 1-arity function that receives the tenant and returns the domain string:     rp_id {MyApp.WebAuthn, :rp_id_for_tenant, []} For application-environment-driven configuration, point at a module implementing `AshAuthentication.Secret`:     rp_id MyApp.Secrets The Secret's context carries the tenant under `:tenant`, the `Plug.Conn` under `:conn` when resolved in a plug, and the Ash context the plug or action was given, so it can resolve per tenant or per request too:     def secret_for([:authentication, :strategies, :webauthn, :rp_id], _resource, _opts, %{           tenant: tenant         }),         do: {:ok, rp_id_for(tenant)} Tenants on subdomains of one domain may share that domain as their `rp_id` and differ in `origin`, which is exact. |
 | [`rp_name`](#authentication-strategies-webauthn-rp_name){: #authentication-strategies-webauthn-rp_name .spark-required} | `String.t \| (any -> any) \| mfa \| (any, any -> any) \| module` |  | Relying Party display name shown to the user during registration. For multi-tenant setups, pass an MFA tuple or 1-arity function:     rp_name {MyApp.WebAuthn, :rp_name_for_tenant, []} For application-environment-driven configuration, point at a module implementing `AshAuthentication.Secret`, which receives the same context as for `rp_id`:     rp_name MyApp.Secrets |
 | [`adapter`](#authentication-strategies-webauthn-adapter){: #authentication-strategies-webauthn-adapter } | `module` | `AshAuthentication.Strategy.WebAuthn.Adapters.Wax` | The ceremony backend adapter — handles challenge generation, verification, and challenge (de)serialization, and brings its own dependencies: the default needs the optional `wax_` package, a custom adapter does not. See `AshAuthentication.Strategy.WebAuthn.Adapter`. |

@@ -48,6 +48,7 @@ defmodule MyApp.Accounts.WebAuthnCredential do
   use Ash.Resource,
     domain: MyApp.Accounts,
     data_layer: AshPostgres.DataLayer,
+    authorizers: [Ash.Policy.Authorizer],
     extensions: [AshAuthentication.WebAuthnCredential]
 
   webauthn_credential do
@@ -174,8 +175,11 @@ end
 The adapter owns the whole backend. It generates and verifies challenges,
 says which signature algorithms it can verify (sent to the browser as
 `pubKeyCredParams`), and reports its own dependencies: a strategy on a
-custom adapter doesn't need `wax_` installed, and a missing `wax_` is only a
-compile error for strategies using the default adapter. The one dependency
+custom adapter doesn't need `wax_` installed, and a missing `wax_` is only
+reported for strategies using the default adapter. It is reported as a
+compile warning, not an error: Spark turns every verifier error into a
+warning, so the build still succeeds unless it runs with
+`--warnings-as-errors`, and the first ceremony then fails. The one dependency
 that stays is `cbor`, which the credential extension's `CoseKey` type uses
 to store public keys — COSE keys are CBOR by specification, whatever
 verifies them.
@@ -469,7 +473,8 @@ end
 ```
 
 Both flags matter. Registration is a sign-in in its own right: a successful
-`register` creates the user and returns a session token. Leaving
+`register` creates the user and returns a sign-in token, which
+`sign_in_with_token` exchanges for a session token. Leaving
 `registration_enabled?` at its default would let anyone create a passwordless
 account through the public `registration_challenge`/`register` endpoints and be
 signed in without the primary factor. With both off, the strategy exposes only
@@ -735,14 +740,13 @@ sequenceDiagram
   alt register
     P->>R: Verify attestation, create user + credential
     R-->>P: User
-    P-->>B: Session token
   else sign_in
     P->>R: Verify assertion, look up user by credential id
     R-->>P: User
-    P-->>B: Short-lived sign-in token
-    B->>P: POST …/sign_in_with_token
-    P-->>B: Session token
   end
+  P-->>B: Short-lived sign-in token
+  B->>P: POST …/sign_in_with_token
+  P-->>B: Session token
 ```
 
 The `verify` (second factor) and `add_credential` (enroll another passkey)
@@ -929,6 +933,26 @@ section is maintained as the implementation evolves.
 - The sign-in and verify actions resolve their user from the ceremony that
   runs them, so calling them any other way — a code interface, JSON:API,
   GraphQL — finds no user.
+- The register action has no such gate. Called directly, it takes whatever
+  `credential_id`, `public_key` and `user_handle` the caller sends, skipping
+  the attestation, origin and user-verification checks and
+  `trusted_attestation_types`. The caller only gets an account of their
+  own, as with `register_with_password`, but don't expose the action
+  through an API unless that is what you want.
+- A registration that fails at `register` (an identity that is already
+  taken, say) fails after the authenticator has stored the passkey, so the
+  device keeps a passkey the server never saved. Nothing is looked up
+  before the ceremony, which is what keeps the challenge endpoint from
+  revealing which identities exist. Tell users they can remove the passkey
+  from their device's passkey manager.
+- Several resources with WebAuthn strategies on the same `rp_id` (a `User`
+  and a `Member`, say) share the browser's passkey picker. Either sign-in
+  page offers both kinds of passkey, and picking the other kind fails as an
+  unknown credential.
+- Failed ceremonies don't reach the audit log add-on. An unknown
+  credential, a bad signature or a flagged sign count fails before any
+  action on the user resource runs, and adding, renaming or deleting a
+  passkey acts on the credential resource, which doesn't carry the add-on.
 
 For the full option reference, see the
 [WebAuthn DSL documentation](/documentation/dsls/DSL-AshAuthentication.Strategy.WebAuthn.md)
