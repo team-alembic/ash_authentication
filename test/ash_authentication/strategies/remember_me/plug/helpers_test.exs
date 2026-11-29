@@ -41,6 +41,34 @@ defmodule AshAuthentication.Strategy.RememberMe.Plug.HelpersTest do
       assert returned_user.username == user.username
     end
 
+    test "runs the sign-in read with the actor, tenant and context it is given" do
+      user = build_user_with_remember_me()
+      {:ok, token} = generate_remember_me_token(user)
+      actor = %{id: "system"}
+
+      conn =
+        conn(:get, "/")
+        |> put_req_cookie("remember_me", token)
+        |> Conn.fetch_cookies()
+
+      Ash
+      |> expect(:read_one, fn query ->
+        assert query.context.private.actor == actor
+        assert query.tenant == "tenant"
+        assert query.context.request_id == "request"
+        call_original(Ash, :read_one, [query])
+      end)
+
+      user_id = user.id
+
+      assert {_conn, %{id: ^user_id}} =
+               Helpers.sign_in_resource_with_remember_me(conn, UserWithRememberMe,
+                 actor: actor,
+                 tenant: "tenant",
+                 context: %{request_id: "request"}
+               )
+    end
+
     test "returns conn unchanged when remember me token is revoked" do
       user = build_user_with_remember_me()
       {:ok, token} = generate_remember_me_token(user)

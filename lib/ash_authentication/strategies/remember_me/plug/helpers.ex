@@ -35,13 +35,13 @@ defmodule AshAuthentication.Strategy.RememberMe.Plug.Helpers do
     sign_in_resource_with_remember_me(Conn.fetch_cookies(conn), resource, opts)
   end
 
-  def sign_in_resource_with_remember_me(conn, resource, _opts) do
+  def sign_in_resource_with_remember_me(conn, resource, opts) do
     conn = Conn.fetch_cookies(conn)
 
     resource
     |> Info.authentication_strategies()
     |> Enum.reduce(conn, fn strategy, conn ->
-      attempt_sign_in_resource_with_remember_me(conn, resource, strategy)
+      attempt_sign_in_resource_with_remember_me(conn, resource, strategy, opts)
     end)
   end
 
@@ -49,7 +49,8 @@ defmodule AshAuthentication.Strategy.RememberMe.Plug.Helpers do
   defp attempt_sign_in_resource_with_remember_me(
          conn,
          resource,
-         %RememberMe{cookie_name: cookie_name} = strategy
+         %RememberMe{cookie_name: cookie_name} = strategy,
+         opts
        ) do
     cookie_name = to_string(cookie_name)
 
@@ -67,8 +68,10 @@ defmodule AshAuthentication.Strategy.RememberMe.Plug.Helpers do
           private: %{ash_authentication?: true},
           strategy_name: strategy
         })
-        |> Query.for_read(strategy.sign_in_action_name, %{token: token},
-          domain: Info.domain!(resource)
+        |> Query.for_read(
+          strategy.sign_in_action_name,
+          %{token: token},
+          Keyword.put_new_lazy(opts, :domain, fn -> Info.domain!(resource) end)
         )
         |> Ash.read_one()
         |> case do
@@ -82,7 +85,7 @@ defmodule AshAuthentication.Strategy.RememberMe.Plug.Helpers do
     end
   end
 
-  defp attempt_sign_in_resource_with_remember_me(conn, _resource, _strategy), do: conn
+  defp attempt_sign_in_resource_with_remember_me(conn, _resource, _strategy, _opts), do: conn
 
   @remember_me_cookie_options [
     # cookie is only readable by HTTP/S
