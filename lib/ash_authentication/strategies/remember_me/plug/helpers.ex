@@ -28,9 +28,6 @@ defmodule AshAuthentication.Strategy.RememberMe.Plug.Helpers do
 
   If a remember me strategy is found, and a token is found in the cookies,
   and the token is invalid, delete the cookie.
-
-  `opts` are passed to the sign-in read action, so the `:actor`, `:tenant`
-  and `:context` given here apply to it.
   """
   @spec sign_in_resource_with_remember_me(Plug.Conn.t(), Ash.Resource.t(), Keyword.t()) ::
           Plug.Conn.t() | {Plug.Conn.t(), Resource.Record.t()}
