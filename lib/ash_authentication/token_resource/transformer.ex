@@ -753,7 +753,7 @@ defmodule AshAuthentication.TokenResource.Transformer do
   defp validate_extra_data_field(dsl_state) do
     with {:ok, resource} <- persisted_option(dsl_state, :module),
          {:ok, attribute} <- find_attribute(dsl_state, :extra_data),
-         :ok <- validate_attribute_option(attribute, resource, :type, [Type.Map, :map]),
+         :ok <- validate_attribute_type(attribute, resource, [Type.Map, :map], decrypted?: true),
          :ok <- validate_attribute_option(attribute, resource, :allow_nil?, [true]),
          :ok <- validate_attribute_option(attribute, resource, :writable?, [true]) do
       validate_attribute_option(attribute, resource, :public?, [true])

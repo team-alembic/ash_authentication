@@ -7,6 +7,7 @@ defmodule AshAuthentication.Validations.Attribute do
   Validation helpers for Resource attributes.
   """
   alias Ash.Resource.Info
+  alias Ash.Type.NewType
   alias Spark.Error.DslError
   import AshAuthentication.Utils
 
@@ -61,6 +62,84 @@ defmodule AshAuthentication.Validations.Attribute do
              )}
         end
     end
+  end
+
+  @doc """
+  Validate that an attribute stores values of one of the given types.
+
+  An `Ash.Type.Encrypted` attribute is also valid if its `inner_type` is one of
+  the given types. An `Ash.Type.NewType` is valid if its subtype is valid.
+
+  ## Options
+
+    - `decrypted?` - if `true`, an encrypted attribute must not set
+      `decrypt?: false`. Use it for attributes that the library reads.
+      Defaults to `false`.
+  """
+  @spec validate_attribute_type(Ash.Resource.Attribute.t(), module, [Ash.Type.t()], keyword) ::
+          :ok | {:error, Exception.t()}
+  def validate_attribute_type(attribute, resource, types, opts \\ []) do
+    {type, constraints} = unwrap_new_type(attribute.type, attribute.constraints)
+
+    cond do
+      type in types ->
+        :ok
+
+      type not in [Ash.Type.Encrypted, :encrypted] ->
+        validate_attribute_option(attribute, resource, :type, types)
+
+      inner_type(constraints) not in types ->
+        expected = types |> Enum.map(&"`#{inspect(&1)}`") |> to_sentence(final: "or")
+
+        encrypted_type_error(
+          attribute,
+          resource,
+          "should have the `:inner_type` constraint set to one of #{expected}"
+        )
+
+      Keyword.get(opts, :decrypted?, false) and Keyword.get(constraints, :decrypt?, true) == false ->
+        encrypted_type_error(
+          attribute,
+          resource,
+          "should not have the `:decrypt?` constraint set to `false`"
+        )
+
+      true ->
+        :ok
+    end
+  end
+
+  defp inner_type(constraints) do
+    {type, _constraints} = unwrap_new_type(Keyword.get(constraints, :inner_type, :string), [])
+    type
+  end
+
+  defp unwrap_new_type(type, constraints) do
+    if NewType.new_type?(type) do
+      {NewType.subtype_of(type), Keyword.merge(subtype_constraints(type), constraints)}
+    else
+      {type, constraints}
+    end
+  end
+
+  defp subtype_constraints(type) do
+    subtype = type.subtype_of()
+
+    if NewType.new_type?(subtype) do
+      Keyword.merge(subtype_constraints(subtype), type.subtype_constraints())
+    else
+      type.subtype_constraints()
+    end
+  end
+
+  defp encrypted_type_error(attribute, resource, message) do
+    {:error,
+     DslError.exception(
+       module: resource,
+       path: [:attributes, :attribute, attribute.name],
+       message:
+         "The encrypted attribute `#{inspect(attribute.name)}` on the `#{inspect(resource)}` resource #{message}"
+     )}
   end
 
   @doc """
