@@ -11,6 +11,29 @@ See [Conventional Commits](Https://conventionalcommits.org) for commit guideline
 
 <!-- changelog -->
 
+## [v5.0.0-rc.19](https://github.com/team-alembic/ash_authentication/compare/v5.0.0-rc.18...v5.0.0-rc.19) (2026-12-03)
+### Breaking Changes:
+
+* support Assent 0.4 (#1264) by bgchoi
+
+
+
+### Features:
+
+* a `:resources` option limits the plug helpers to some authenticated resources (#1261) by diogomrts
+
+### Bug Fixes:
+
+* [security] keep strategy secrets out of the audit log ([CVE-2026-139967](https://cna.erlef.org/cves/CVE-2026-139967.html), [GHSA-m7jx-358r-4v58](https://github.com/team-alembic/ash_authentication/security/advisories/GHSA-m7jx-358r-4v58)) by Glenn Rempe
+
+* [security] audit_log: keep recovery codes and OAuth2 tokens out of the audit log too ([CVE-2026-139967](https://cna.erlef.org/cves/CVE-2026-139967.html), [GHSA-m7jx-358r-4v58](https://github.com/team-alembic/ash_authentication/security/advisories/GHSA-m7jx-358r-4v58)) by Zach Daniel
+
+* api_key: log a refused API key sign-in as a failure by Zach Daniel
+
+* remember_me: pass the plug opts to the sign-in read (#1268) by GamerZero
+
+* return an auth error for non-map subject params and non-binary tokens (#1263) by Sai Asish Y
+
 ## [v5.0.0-rc.18](https://github.com/team-alembic/ash_authentication/compare/v5.0.0-rc.17...v5.0.0-rc.18) (2026-11-18)
 
 
