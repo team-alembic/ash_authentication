@@ -147,7 +147,7 @@ end
 # 4. Add sign-in action to user
 actions do
   read :sign_in_with_api_key do
-    argument :api_key, :string, allow_nil?: false
+    argument :api_key, :string, allow_nil?: false, sensitive?: true
     prepare AshAuthentication.Strategy.ApiKey.SignInPreparation
   end
 end
