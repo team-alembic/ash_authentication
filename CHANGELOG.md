@@ -11,6 +11,17 @@ See [Conventional Commits](Https://conventionalcommits.org) for commit guideline
 
 <!-- changelog -->
 
+## [v4.15.2](https://github.com/team-alembic/ash_authentication/compare/v4.15.1...v4.15.2) (2026-12-03)
+
+
+
+
+### Bug Fixes:
+
+* [security] keep strategy secrets out of the audit log ([CVE-2026-139967](https://cna.erlef.org/cves/CVE-2026-139967.html), [GHSA-m7jx-358r-4v58](https://github.com/team-alembic/ash_authentication/security/advisories/GHSA-m7jx-358r-4v58)) by Glenn Rempe
+
+* [security] audit_log: keep OAuth2 tokens out of the audit log too ([CVE-2026-139967](https://cna.erlef.org/cves/CVE-2026-139967.html), [GHSA-m7jx-358r-4v58](https://github.com/team-alembic/ash_authentication/security/advisories/GHSA-m7jx-358r-4v58)) by Zach Daniel
+
 ## [v4.15.1](https://github.com/team-alembic/ash_authentication/compare/v4.15.0...v4.15.1) (2026-11-03)
 
 
