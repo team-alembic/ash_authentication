@@ -9,13 +9,28 @@ defmodule AshAuthentication.Strategy.ApiKey.SignInPreparation do
 
   use Ash.Resource.Preparation
   alias Ash.{Query, Resource.Preparation}
-  alias AshAuthentication.{Errors.AuthenticationFailed, Info}
+  alias AshAuthentication.{AddOn.AuditLog.Auditor, Errors.AuthenticationFailed, Info}
   require Ash.Query
 
   @doc false
   @impl true
   @spec prepare(Query.t(), keyword, Preparation.Context.t()) :: Query.t()
   def prepare(query, opts, context) do
+    query
+    |> Query.after_action(&record_refusal/2)
+    |> verify_api_key(opts, context)
+  end
+
+  # A refused key reads no user rather than failing, which the audit log would
+  # otherwise record as a successful sign-in.
+  defp record_refusal(query, []) do
+    Auditor.record_status_override(query, :failure)
+    {:ok, []}
+  end
+
+  defp record_refusal(_query, users), do: {:ok, users}
+
+  defp verify_api_key(query, opts, context) do
     with {:ok, strategy} <- Info.find_strategy(query, context, opts),
          {:ok, api_key} <- Query.fetch_argument(query, :api_key),
          {:ok, api_key_id, random_bytes} <- decode_api_key(api_key) do

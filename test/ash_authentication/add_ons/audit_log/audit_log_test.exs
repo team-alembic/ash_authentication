@@ -159,6 +159,45 @@ defmodule AshAuthentication.AddOn.AuditLogTest do
       assert log.resource == Example.UserWithAuditLog
     end
 
+    test "it creates a failed audit log entry, without the key, on refused API key sign in" do
+      api_key =
+        Example.ApiKey
+        |> Ash.Changeset.for_create(:create, %{user_id: build_user().id}, authorize?: false)
+        |> Ash.create!()
+
+      # The same key id with a different secret, so the key is found and its hash
+      # comparison fails.
+      [prefix, middle, _crc] =
+        String.split(api_key.__metadata__.plaintext_api_key, "_", parts: 3)
+
+      {:ok, <<_secret::binary-size(32), key_id::binary-size(16)>>} =
+        AshAuthentication.Base.bindecode62(middle)
+
+      token = <<1>> <> :crypto.strong_rand_bytes(31) <> key_id
+      crc = AshAuthentication.Base.encode62(:erlang.crc32(token))
+      wrong_key = prefix <> "_" <> AshAuthentication.Base.encode62(token) <> "_" <> crc
+
+      strategy = Info.strategy!(Example.UserWithAuditLog, :api_key)
+
+      for key <- [wrong_key, "not_an_api_key"] do
+        assert {:error, _} = Strategy.action(strategy, :sign_in, %{"api_key" => key}, [])
+      end
+
+      Batcher.flush()
+
+      logs = Example.AuditLog |> Ash.read!()
+
+      assert [_, _] = logs
+
+      for log <- logs do
+        assert log.strategy == :api_key
+        assert log.action_name == :sign_in_with_api_key
+        assert log.status == :failure
+        assert is_nil(log.subject)
+        refute Map.has_key?(log.extra_data["params"], "api_key")
+      end
+    end
+
     test "it creates an audit log entry on successful remember me sign in" do
       user = build_user_with_audit_log()
 

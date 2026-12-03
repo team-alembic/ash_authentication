@@ -24,8 +24,17 @@ defmodule Example.UserWithAuditLog do
     timestamps()
   end
 
+  relationships do
+    has_many :valid_api_keys, Example.ApiKey, destination_attribute: :user_id
+  end
+
   actions do
     defaults [:read, :destroy, create: :*, update: :*]
+
+    read :sign_in_with_api_key do
+      argument :api_key, :string, allow_nil?: false, sensitive?: true
+      prepare AshAuthentication.Strategy.ApiKey.SignInPreparation
+    end
   end
 
   postgres do
@@ -76,6 +85,10 @@ defmodule Example.UserWithAuditLog do
         identity_field :email
         sign_in_enabled? true
         brute_force_strategy({:audit_log, :audit_log})
+      end
+
+      api_key do
+        api_key_relationship :valid_api_keys
       end
 
       otp do
