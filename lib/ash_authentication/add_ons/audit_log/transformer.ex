@@ -5,6 +5,7 @@
 defmodule AshAuthentication.AddOn.AuditLog.Transformer do
   @moduledoc false
   use Spark.Dsl.Transformer
+  alias AshAuthentication.{AddOn.Confirmation, Strategy}
   alias Spark.Dsl.Transformer
 
   @no_strategy :audit_log
@@ -117,14 +118,16 @@ defmodule AshAuthentication.AddOn.AuditLog.Transformer do
     actions
     |> Enum.filter(&(&1.name in logged_action_names))
     |> Enum.reduce({:ok, dsl}, fn action, {:ok, dsl} ->
+      secrets = secret_arguments(dsl, action.name)
+
       argument_names =
         action.arguments
-        |> Enum.filter(&include_in_fields?(&1, strategy))
+        |> Enum.filter(&include_in_fields?(&1, strategy, secrets))
         |> Enum.map(& &1.name)
 
       attribute_names =
         attributes
-        |> Enum.filter(&include_in_fields?(&1, strategy))
+        |> Enum.filter(&include_in_fields?(&1, strategy, []))
         |> Enum.map(& &1.name)
         |> Enum.reject(&(&1 in argument_names))
 
@@ -143,13 +146,30 @@ defmodule AshAuthentication.AddOn.AuditLog.Transformer do
     end)
   end
 
-  defp include_in_fields?(arg_or_attr, strategy) do
+  defp include_in_fields?(arg_or_attr, strategy, secrets) do
     cond do
-      arg_or_attr.public? && !arg_or_attr.sensitive? -> true
       arg_or_attr.name in strategy.include_fields -> true
+      arg_or_attr.name in secrets -> false
+      arg_or_attr.public? && !arg_or_attr.sensitive? -> true
       true -> false
     end
   end
+
+  # A strategy's secret arguments are never logged unless named in `include_fields`,
+  # even when an action the app wrote doesn't mark them sensitive.
+  defp secret_arguments(dsl, action_name) do
+    case AshAuthentication.Info.strategy_for_action(dsl, action_name) do
+      {:ok, action_strategy} -> strategy_secret_arguments(action_strategy)
+      :error -> []
+    end
+  end
+
+  defp strategy_secret_arguments(%Strategy.ApiKey{}), do: [:api_key]
+  defp strategy_secret_arguments(%Strategy.MagicLink{token_param_name: name}), do: [name]
+  defp strategy_secret_arguments(%Strategy.Otp{otp_param_name: name}), do: [name]
+  defp strategy_secret_arguments(%Strategy.Totp{}), do: [:code, :setup_token]
+  defp strategy_secret_arguments(%Confirmation{}), do: [:confirm]
+  defp strategy_secret_arguments(_), do: []
 
   defp add_global_change(strategy, dsl) do
     with {:ok, change} <-

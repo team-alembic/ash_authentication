@@ -131,7 +131,8 @@ defmodule AshAuthentication.Strategy.Otp.Transformer do
       Transformer.build_entity!(Resource.Dsl, [:actions, :create], :argument,
         name: strategy.otp_param_name,
         type: :string,
-        allow_nil?: false
+        allow_nil?: false,
+        sensitive?: true
       )
     ]
 
@@ -177,7 +178,8 @@ defmodule AshAuthentication.Strategy.Otp.Transformer do
       Transformer.build_entity!(Resource.Dsl, [:actions, :read], :argument,
         name: strategy.otp_param_name,
         type: :string,
-        allow_nil?: false
+        allow_nil?: false,
+        sensitive?: true
       )
     ]
 

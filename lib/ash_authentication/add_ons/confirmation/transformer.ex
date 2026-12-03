@@ -144,7 +144,8 @@ defmodule AshAuthentication.AddOn.Confirmation.Transformer do
         name: :confirm,
         type: Type.String,
         allow_nil?: false,
-        public?: true
+        public?: true,
+        sensitive?: true
       )
     ]
 

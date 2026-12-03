@@ -162,6 +162,7 @@ defmodule AshAuthentication.Strategy.MagicLink.Verifier do
               argument :token, :string do
                 description "The token from the magic link that was sent to the user"
                 allow_nil? false
+                sensitive? true
               end
 
               upsert? true
@@ -191,6 +192,7 @@ defmodule AshAuthentication.Strategy.MagicLink.Verifier do
               argument :token, :string do
                 description "The token from the magic link that was sent to the user"
                 allow_nil? false
+                sensitive? true
               end
 
               # Uses the information from the token to sign in the user

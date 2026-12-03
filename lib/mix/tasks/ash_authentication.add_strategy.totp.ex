@@ -177,6 +177,7 @@ if Code.ensure_loaded?(Igniter) do
 
         argument :code, :string do
           allow_nil? false
+          sensitive? true
           description "The TOTP code to verify."
         end
 
@@ -197,6 +198,7 @@ if Code.ensure_loaded?(Igniter) do
 
         argument :code, :string do
           allow_nil? false
+          sensitive? true
           description "The TOTP code to verify."
         end
 

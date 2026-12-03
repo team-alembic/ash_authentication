@@ -95,7 +95,8 @@ defmodule AshAuthentication.Strategy.MagicLink.Transformer do
         Transformer.build_entity!(Resource.Dsl, [:actions, :create], :argument,
           name: strategy.token_param_name,
           type: :string,
-          allow_nil?: false
+          allow_nil?: false,
+          sensitive?: true
         )
       ]
 
@@ -132,7 +133,8 @@ defmodule AshAuthentication.Strategy.MagicLink.Transformer do
         Transformer.build_entity!(Resource.Dsl, [:actions, :read], :argument,
           name: strategy.token_param_name,
           type: :string,
-          allow_nil?: false
+          allow_nil?: false,
+          sensitive?: true
         )
       ]
 

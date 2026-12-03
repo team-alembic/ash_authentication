@@ -115,6 +115,7 @@ if Code.ensure_loaded?(Igniter) do
         argument :token, :string do
           description "The token from the magic link that was sent to the user"
           allow_nil? false
+          sensitive? true
         end
 
         argument :remember_me, :boolean do

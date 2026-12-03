@@ -15,13 +15,24 @@ defmodule AshAuthentication.Strategy.ApiKey.Verifier do
   import AshAuthentication.Validations.Action
 
   @doc false
-  @spec verify(ApiKey.t(), map) :: :ok | {:error, Exception.t()}
+  @spec verify(ApiKey.t(), map) :: :ok | {:error, Exception.t()} | {:warn, String.t()}
   def verify(strategy, dsl_state) do
     with :ok <- validate_api_key_relationship(dsl_state, strategy),
          :ok <- validate_multitenancy_relationship(dsl_state, strategy),
          :ok <- validate_api_key_hash_attribute(dsl_state, strategy),
-         :ok <- validate_api_key_id_attribute(dsl_state, strategy) do
-      validate_sign_in_action(dsl_state, strategy)
+         :ok <- validate_api_key_id_attribute(dsl_state, strategy),
+         :ok <- validate_sign_in_action(dsl_state, strategy) do
+      warn_unless_api_key_sensitive(dsl_state, strategy)
+    end
+  end
+
+  defp warn_unless_api_key_sensitive(dsl_state, strategy) do
+    with {:ok, action} <- validate_action_exists(dsl_state, strategy.sign_in_action_name),
+         {:error, _} <- validate_action_argument_option(action, :api_key, :sensitive?, [true]) do
+      {:warn,
+       "The `:api_key` argument of the `#{inspect(strategy.sign_in_action_name)}` action should be `sensitive?: true`, so the key is redacted wherever the action is inspected or logged."}
+    else
+      _ -> :ok
     end
   end
 

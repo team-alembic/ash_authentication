@@ -395,7 +395,7 @@ defmodule MyApp.Accounts.User do
     # ...
 
     update :confirm_change do
-      argument :confirm, :string, allow_nil?: false, public?: true
+      argument :confirm, :string, allow_nil?: false, public?: true, sensitive?: true
       accept [:email]
       require_atomic? false
       change AshAuthentication.AddOn.Confirmation.ConfirmChange

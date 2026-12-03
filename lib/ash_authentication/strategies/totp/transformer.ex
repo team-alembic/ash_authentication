@@ -328,6 +328,7 @@ defmodule AshAuthentication.Strategy.Totp.Transformer do
         name: :code,
         type: :string,
         allow_nil?: false,
+        sensitive?: true,
         description: "The TOTP code to verify."
       )
     ]
@@ -424,6 +425,7 @@ defmodule AshAuthentication.Strategy.Totp.Transformer do
         name: :code,
         type: Ash.Type.String,
         allow_nil?: false,
+        sensitive?: true,
         description: "The TOTP code to check."
       )
     ]
@@ -540,6 +542,7 @@ defmodule AshAuthentication.Strategy.Totp.Transformer do
         name: :code,
         type: Ash.Type.String,
         allow_nil?: false,
+        sensitive?: true,
         description: "The TOTP code to check."
       )
     ]
