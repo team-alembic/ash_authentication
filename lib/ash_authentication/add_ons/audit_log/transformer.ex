@@ -166,7 +166,9 @@ defmodule AshAuthentication.AddOn.AuditLog.Transformer do
 
   defp strategy_secret_arguments(%Strategy.ApiKey{}), do: [:api_key]
   defp strategy_secret_arguments(%Strategy.MagicLink{token_param_name: name}), do: [name]
+  defp strategy_secret_arguments(%Strategy.OAuth2{}), do: [:oauth_tokens]
   defp strategy_secret_arguments(%Strategy.Otp{otp_param_name: name}), do: [name]
+  defp strategy_secret_arguments(%Strategy.RecoveryCode{}), do: [:code]
   defp strategy_secret_arguments(%Strategy.Totp{}), do: [:code, :setup_token]
   defp strategy_secret_arguments(%Confirmation{}), do: [:confirm]
   defp strategy_secret_arguments(_), do: []

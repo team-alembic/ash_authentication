@@ -427,7 +427,7 @@ Each audit log entry contains:
 
 ## Security considerations
 
-- Sensitive fields (passwords, tokens, API keys) are automatically filtered from audit logs unless explicitly included via `include_fields`
+- Sensitive fields are left out of audit logs unless explicitly included via `include_fields`. A strategy's own secret arguments (API keys, magic link tokens, one-time passwords, TOTP and recovery codes, confirmation tokens and OAuth2 provider tokens) are always left out unless `include_fields` names them, even when the action doesn't mark them `sensitive?`
 - IP addresses can be hashed, truncated or excluded with the `ip_privacy_mode` option. `:hash` needs a secret salt, and the digests it stores are still personal data. Prefer `:truncate` or `:exclude` where per-address granularity is not needed
 - Audit logs should be stored in a resilient data layer like PostgreSQL
 - Consider setting up alerts for suspicious patterns (multiple failed logins, etc.)
