@@ -14,7 +14,10 @@ if Code.ensure_loaded?(Wax.Challenge) do
     alias AshAuthentication.{Errors.AuthenticationFailed, Info, Strategy, Strategy.WebAuthn}
     alias Plug.Conn
     import Ash.PlugHelpers, only: [get_actor: 1, get_tenant: 1, get_context: 1]
-    import AshAuthentication.Plug.Helpers, only: [store_authentication_result: 2]
+
+    import AshAuthentication.Plug.Helpers,
+      only: [get_guest_actor: 1, store_authentication_result: 2]
+
     import Ash.Expr, only: [ref: 1]
     require Ash.Query
     require Logger
@@ -71,7 +74,7 @@ if Code.ensure_loaded?(Wax.Challenge) do
         challenge ->
           conn = Conn.delete_session(conn, @session_key)
           params = subject_params(conn, strategy)
-          opts = opts(conn) ++ [challenge: challenge]
+          opts = guest_opts(conn) ++ [challenge: challenge]
           result = Strategy.action(strategy, :register, params, opts)
           store_authentication_result(conn, result)
       end
@@ -132,7 +135,7 @@ if Code.ensure_loaded?(Wax.Challenge) do
     @spec sign_in_with_token(Conn.t(), WebAuthn.t()) :: Conn.t()
     def sign_in_with_token(conn, strategy) do
       params = conn.params
-      opts = opts(conn)
+      opts = guest_opts(conn)
       result = Strategy.action(strategy, :sign_in_with_token, params, opts)
       store_authentication_result(conn, result)
     end
@@ -149,7 +152,7 @@ if Code.ensure_loaded?(Wax.Challenge) do
         challenge ->
           conn = Conn.delete_session(conn, @session_key)
           params = subject_params(conn, strategy)
-          opts = opts(conn) ++ [challenge: challenge]
+          opts = guest_opts(conn) ++ [challenge: challenge]
           result = Strategy.action(strategy, :sign_in, params, opts)
           store_authentication_result(conn, result)
       end
@@ -349,6 +352,15 @@ if Code.ensure_loaded?(Wax.Challenge) do
 
     defp opts(conn) do
       [actor: get_actor(conn), tenant: get_tenant(conn), context: get_context(conn)]
+      |> Enum.reject(&is_nil(elem(&1, 1)))
+    end
+
+    defp guest_opts(conn) do
+      [
+        actor: get_guest_actor(conn) || get_actor(conn),
+        tenant: get_tenant(conn),
+        context: get_context(conn)
+      ]
       |> Enum.reject(&is_nil(elem(&1, 1)))
     end
 

@@ -106,4 +106,30 @@ defmodule AshAuthentication.AddOn.Confirmation.PlugTest do
                ~s|value="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"|
     end
   end
+
+  describe "a guest actor" do
+    test "is the actor that confirmation runs as" do
+      ActorRecorder.attach()
+      {:ok, strategy} = Info.strategy(Example.User, :confirm)
+      guest = %{guest: "visitor"}
+      user = build_user()
+
+      {:ok, token} =
+        Confirmation.confirmation_token(
+          strategy,
+          Changeset.for_update(user, :update, %{"username" => username()}),
+          user
+        )
+
+      assert {_conn, {:ok, _confirmed_user}} =
+               :post
+               |> conn("/", %{"confirm" => token})
+               |> Helpers.set_guest_actor(guest)
+               |> Plug.confirm(strategy)
+               |> Helpers.get_authentication_result()
+
+      confirm_action = strategy.confirm_action_name
+      assert_received {:ash_action, Example.User, ^confirm_action, ^guest}
+    end
+  end
 end

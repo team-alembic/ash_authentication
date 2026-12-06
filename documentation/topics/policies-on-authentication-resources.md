@@ -21,3 +21,18 @@ policies do
   end
 end
 ```
+
+## A guest actor for people signing in
+
+When your policies need an actor for the actions people run while signing in, set
+a guest actor with `AshAuthentication.Plug.Helpers.set_guest_actor/2`, or as a plug
+in a router that imports your auth plug:
+
+```elixir
+plug :set_guest_actor, %MyApp.Guest{}
+```
+
+Signing in or registering, confirming an account, resetting a password, and asking
+for a sign-in link, code or password reset then run as the guest, whether or not
+someone is already signed in. Actions for someone who is signed in, such as setting
+up TOTP or generating recovery codes, keep running as the request's actor.

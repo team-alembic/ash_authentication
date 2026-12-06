@@ -311,4 +311,69 @@ defmodule AshAuthentication.Strategy.Password.PlugTest do
                |> Helpers.get_authentication_result()
     end
   end
+
+  describe "a guest actor" do
+    setup do
+      ActorRecorder.attach()
+      {:ok, strategy} = Info.strategy(Example.User, :password)
+      %{strategy: strategy, guest: %{guest: "visitor"}}
+    end
+
+    test "is the actor that registration runs as", %{strategy: strategy, guest: guest} do
+      password = password()
+
+      params = %{
+        "user" => %{
+          "username" => username(),
+          "password" => password,
+          "password_confirmation" => password
+        }
+      }
+
+      assert {_conn, {:ok, _user}} =
+               :post
+               |> conn("/", params)
+               |> Helpers.set_guest_actor(guest)
+               |> Plug.register(strategy)
+               |> Helpers.get_authentication_result()
+
+      assert_received {:ash_action, Example.User, :register_with_password, ^guest}
+    end
+
+    test "is the actor that sign-in runs as, even when the request has an actor", %{
+      strategy: strategy,
+      guest: guest
+    } do
+      password = password()
+      user = build_user(password: password, password_confirmation: password)
+      params = %{"user" => %{"username" => user.username, "password" => password}}
+
+      assert {_conn, {:ok, _user}} =
+               :post
+               |> conn("/", params)
+               |> Ash.PlugHelpers.set_actor(user)
+               |> Helpers.set_guest_actor(guest)
+               |> Plug.sign_in(strategy)
+               |> Helpers.get_authentication_result()
+
+      assert_received {:ash_action, Example.User, :sign_in_with_password, ^guest}
+      refute_received {:ash_action, Example.User, :sign_in_with_password, %Example.User{}}
+    end
+
+    test "without one, sign-in runs as the request's actor", %{strategy: strategy} do
+      password = password()
+      user = build_user(password: password, password_confirmation: password)
+      params = %{"user" => %{"username" => user.username, "password" => password}}
+
+      assert {_conn, {:ok, _user}} =
+               :post
+               |> conn("/", params)
+               |> Ash.PlugHelpers.set_actor(user)
+               |> Plug.sign_in(strategy)
+               |> Helpers.get_authentication_result()
+
+      user_id = user.id
+      assert_received {:ash_action, Example.User, :sign_in_with_password, %{id: ^user_id}}
+    end
+  end
 end

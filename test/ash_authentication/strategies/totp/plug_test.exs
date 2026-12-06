@@ -126,4 +126,42 @@ defmodule AshAuthentication.Strategy.Totp.PlugTest do
                |> Helpers.get_authentication_result()
     end
   end
+
+  describe "a guest actor" do
+    test "is the actor that sign-in runs as" do
+      ActorRecorder.attach()
+      {:ok, strategy} = Info.strategy(Example.UserWithTotp, :totp)
+      guest = %{guest: "visitor"}
+      user = build_user_with_totp()
+      {:ok, user_with_secret} = Totp.Actions.setup(strategy, %{user: user}, [])
+      code = NimbleTOTP.verification_code(user_with_secret.totp_secret)
+
+      params = %{
+        "user_with_totp" => %{"email" => to_string(user_with_secret.email), "code" => code}
+      }
+
+      assert {_conn, {:ok, _signed_in_user}} =
+               :post
+               |> conn("/", params)
+               |> Helpers.set_guest_actor(guest)
+               |> Plug.sign_in(strategy)
+               |> Helpers.get_authentication_result()
+
+      sign_in_action = strategy.sign_in_action_name
+      assert_received {:ash_action, Example.UserWithTotp, ^sign_in_action, ^guest}
+    end
+
+    test "is not the user that setup acts for" do
+      {:ok, strategy} = Info.strategy(Example.UserWithTotp, :totp)
+
+      assert {_conn, {:error, error}} =
+               :post
+               |> conn("/")
+               |> Helpers.set_guest_actor(%{guest: "visitor"})
+               |> Plug.setup(strategy)
+               |> Helpers.get_authentication_result()
+
+      assert Exception.message(error) =~ ~r/argument user is required/i
+    end
+  end
 end

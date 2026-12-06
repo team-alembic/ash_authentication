@@ -625,6 +625,40 @@ defmodule AshAuthentication.Plug.Helpers do
   end
 
   @doc """
+  Sets the guest actor, the actor that strategy actions run as when someone signs
+  in or registers, confirms their account, resets their password, or asks for a
+  sign-in link, code or password reset.
+
+  Those actions run as the guest actor whether or not someone is already signed in.
+  Without one, they run as the request's actor. Actions for someone who is signed
+  in, such as setting up TOTP or generating recovery codes, ignore it.
+
+  ## Examples
+
+  ```elixir
+  defmodule MyApp.Router do
+    use Plug.Router
+    import MyApp.AuthPlug
+
+    plug :match
+    plug :set_guest_actor, %MyApp.Guest{}
+    plug :dispatch
+
+    forward "/auth", to: MyApp.AuthPlug
+  end
+  ```
+  """
+  @spec set_guest_actor(Conn.t(), any) :: Conn.t()
+  def set_guest_actor(conn, actor),
+    do: Conn.put_private(conn, :ash_authentication_guest_actor, actor)
+
+  @doc """
+  Returns the guest actor set with `set_guest_actor/2`, or `nil`.
+  """
+  @spec get_guest_actor(Conn.t()) :: any
+  def get_guest_actor(conn), do: conn.private[:ash_authentication_guest_actor]
+
+  @doc """
   Store result in private.
 
   This is used by authentication plug handlers to store their result for passing

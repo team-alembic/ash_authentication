@@ -7,6 +7,7 @@ defmodule AshAuthentication.Strategy.WebAuthn.PlugTest do
 
   import Plug.Test
   alias AshAuthentication.Info
+  alias AshAuthentication.Plug.Helpers
   alias AshAuthentication.Strategy.WebAuthn
 
   setup do
@@ -69,6 +70,33 @@ defmodule AshAuthentication.Strategy.WebAuthn.PlugTest do
         |> conn("/user_with_webauthn/webauthn/add_credential", %{})
         |> SessionPipeline.call([])
         |> WebAuthn.Plug.add_credential(strategy)
+
+      assert {:error, %AshAuthentication.Errors.AuthenticationFailed{}} =
+               conn.private[:authentication_result]
+    end
+  end
+
+  describe "a guest actor" do
+    test "is the actor that the sign-in token exchange runs as", %{strategy: strategy} do
+      ActorRecorder.attach()
+      guest = %{guest: "visitor"}
+
+      :post
+      |> conn("/user_with_webauthn/webauthn/sign_in_with_token", %{"token" => "not-a-token"})
+      |> SessionPipeline.call([])
+      |> Helpers.set_guest_actor(guest)
+      |> WebAuthn.Plug.sign_in_with_token(strategy)
+
+      assert_received {:ash_action, Example.UserWithWebAuthn, _action, ^guest}
+    end
+
+    test "is not the user that a credential challenge is issued for", %{strategy: strategy} do
+      conn =
+        :get
+        |> conn("/user_with_webauthn/webauthn/add_credential_challenge", %{})
+        |> SessionPipeline.call([])
+        |> Helpers.set_guest_actor(%{guest: "visitor"})
+        |> WebAuthn.Plug.add_credential_challenge(strategy)
 
       assert {:error, %AshAuthentication.Errors.AuthenticationFailed{}} =
                conn.private[:authentication_result]

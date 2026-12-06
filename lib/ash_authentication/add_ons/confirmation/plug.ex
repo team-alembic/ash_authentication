@@ -10,7 +10,10 @@ defmodule AshAuthentication.AddOn.Confirmation.Plug do
   alias AshAuthentication.{AddOn.Confirmation, Info, Strategy}
   alias AshAuthentication.Errors.InvalidToken
   alias Plug.Conn
-  import AshAuthentication.Plug.Helpers, only: [store_authentication_result: 2]
+
+  import AshAuthentication.Plug.Helpers,
+    only: [get_guest_actor: 1, store_authentication_result: 2]
+
   import Ash.PlugHelpers, only: [get_actor: 1, get_tenant: 1, get_context: 1]
   require EEx
 
@@ -60,7 +63,11 @@ defmodule AshAuthentication.AddOn.Confirmation.Plug do
   ])
 
   defp opts(conn) do
-    [actor: get_actor(conn), tenant: get_tenant(conn), context: get_context(conn) || %{}]
+    [
+      actor: get_guest_actor(conn) || get_actor(conn),
+      tenant: get_tenant(conn),
+      context: get_context(conn) || %{}
+    ]
     |> Enum.reject(&is_nil(elem(&1, 1)))
   end
 
