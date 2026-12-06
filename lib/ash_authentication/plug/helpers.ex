@@ -625,13 +625,12 @@ defmodule AshAuthentication.Plug.Helpers do
   end
 
   @doc """
-  Sets the guest actor, the actor that strategy actions run as when someone signs
-  in or registers, confirms their account, resets their password, or asks for a
-  sign-in link, code or password reset.
+  Sets the guest actor, the actor for strategy actions that lead up to someone
+  being signed in, such as registering or signing in.
 
-  Those actions run as the guest actor whether or not someone is already signed in.
-  Without one, they run as the request's actor. Actions for someone who is signed
-  in, such as setting up TOTP or generating recovery codes, ignore it.
+  Those actions run as the guest actor even when the request already has an actor,
+  and as the request's actor when no guest actor is set. Actions on behalf of a user
+  who is already signed in ignore it.
 
   ## Examples
 

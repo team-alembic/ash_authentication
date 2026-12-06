@@ -25,14 +25,24 @@ end
 ## A guest actor for people signing in
 
 When your policies need an actor for the actions people run while signing in, set
-a guest actor with `AshAuthentication.Plug.Helpers.set_guest_actor/2`, or as a plug
-in a router that imports your auth plug:
+a guest actor with `AshAuthentication.Plug.Helpers.set_guest_actor/2`. Your auth
+plug defines it too, so the router that forwards to your auth plug can import it
+and set the guest as a plug:
 
 ```elixir
-plug :set_guest_actor, %MyApp.Guest{}
+defmodule MyApp.Router do
+  use Plug.Router
+  import MyApp.AuthPlug
+
+  plug :match
+  plug :set_guest_actor, %MyApp.Guest{}
+  plug :dispatch
+
+  forward "/auth", to: MyApp.AuthPlug
+end
 ```
 
-Signing in or registering, confirming an account, resetting a password, and asking
-for a sign-in link, code or password reset then run as the guest, whether or not
-someone is already signed in. Actions for someone who is signed in, such as setting
-up TOTP or generating recovery codes, keep running as the request's actor.
+Strategy actions that lead up to someone being signed in, such as registering or
+signing in, then run as the guest, even when the request already has an actor.
+Actions on behalf of a user who is already signed in keep running as the request's
+actor.
