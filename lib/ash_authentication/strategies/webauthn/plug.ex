@@ -152,7 +152,7 @@ if Code.ensure_loaded?(Wax.Challenge) do
         challenge ->
           conn = Conn.delete_session(conn, @session_key)
           params = subject_params(conn, strategy)
-          opts = guest_opts(conn) ++ [challenge: challenge]
+          opts = opts(conn) ++ [challenge: challenge]
           result = Strategy.action(strategy, :sign_in, params, opts)
           store_authentication_result(conn, result)
       end
