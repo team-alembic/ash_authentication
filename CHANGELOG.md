@@ -11,6 +11,15 @@ See [Conventional Commits](Https://conventionalcommits.org) for commit guideline
 
 <!-- changelog -->
 
+## [v5.0.0-rc.21](https://github.com/team-alembic/ash_authentication/compare/v5.0.0-rc.20...v5.0.0-rc.21) (2026-12-07)
+
+
+
+
+### Bug Fixes:
+
+* [security] audit_log: count failed TOTP, OTP and recovery code attempts against the user ([CVE-2026-140445](https://cna.erlef.org/cves/CVE-2026-140445.html), [GHSA-7mpj-h8p2-6hxf](https://github.com/team-alembic/ash_authentication/security/advisories/GHSA-7mpj-h8p2-6hxf)) by Paul Schoenfelder
+
 ## [v5.0.0-rc.20](https://github.com/team-alembic/ash_authentication/compare/v5.0.0-rc.19...v5.0.0-rc.20) (2026-12-07)
 
 
