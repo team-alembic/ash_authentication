@@ -287,10 +287,17 @@ defmodule AshAuthentication.Strategy.OAuth2.UserResolver do
   defp maybe_set_tenant(query, nil), do: query
   defp maybe_set_tenant(query, tenant), do: Ash.Query.set_tenant(query, tenant)
 
+  # `Ash.read_one/2` skips pagination. `Ash.read/2` returns a page when the
+  # primary read requires pagination, and a page must not be taken to mean that
+  # no record matched.
   defp read_one(query, domain, opts) do
-    case Ash.read(query, domain: domain, actor: opts[:actor]) do
-      {:ok, [record | _]} -> {:ok, record}
-      _ -> :error
+    query
+    |> Ash.Query.limit(1)
+    |> Ash.read_one(domain: domain, actor: opts[:actor])
+    |> case do
+      {:ok, nil} -> :error
+      {:ok, record} -> {:ok, record}
+      {:error, _error} -> :error
     end
   end
 
