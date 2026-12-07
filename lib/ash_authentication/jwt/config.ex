@@ -47,12 +47,14 @@ defmodule AshAuthentication.Jwt.Config do
       fn -> generate_audience(vsn) end,
       &validate_audience(&1, &2, &3, vsn)
     )
-    |> Config.add_claim(
-      "jti",
-      &Joken.generate_jti/0,
-      &validate_jti(&1, &2, &3, opts)
-    )
+    |> add_jti_claim(opts)
     |> maybe_add_tenant_claim(resource, opts[:tenant])
+  end
+
+  defp add_jti_claim(config, opts) do
+    if Keyword.get(opts, :validate_jti?, true),
+      do: Config.add_claim(config, "jti", &Joken.generate_jti/0, &validate_jti(&1, &2, &3, opts)),
+      else: Config.add_claim(config, "jti", &Joken.generate_jti/0)
   end
 
   defp maybe_add_tenant_claim(cfg, resource, tenant) do

@@ -262,6 +262,12 @@ defmodule AshAuthentication.Jwt do
   as a token of the one its subject names, among the authenticated resources
   of the otp app or among the listed resources. A token whose subject names
   none of them does not verify.
+
+  ## Options
+
+    * `:validate_jti?` - whether to check the token resource for a revocation.
+      Defaults to `true`. Pass `false` only if you look up the stored token
+      yourself.
   """
   @spec verify(token, Resource.t() | atom | [Resource.t()], opts :: Keyword.t(), context :: map()) ::
           {:ok, claims, Resource.t()} | :error
@@ -355,9 +361,13 @@ defmodule AshAuthentication.Jwt do
   # Mirrors `Config.validate_jti/4`, which Joken only calls for a token that has
   # a `jti` claim.
   defp check_revocation(%{"jti" => jti}, resource, opts) do
-    with {:ok, token_resource} <- Info.authentication_tokens_token_resource(resource),
+    with true <- Keyword.get(opts, :validate_jti?, true),
+         {:ok, token_resource} <- Info.authentication_tokens_token_resource(resource),
          {:ok, revoked?} <- TokenResource.Actions.jti_revocation_status(token_resource, jti, opts) do
       if revoked?, do: :error, else: :ok
+    else
+      false -> :ok
+      other -> other
     end
   end
 
