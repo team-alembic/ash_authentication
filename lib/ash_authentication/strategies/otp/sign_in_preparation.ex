@@ -23,6 +23,7 @@ defmodule AshAuthentication.Strategy.Otp.SignInPreparation do
   alias AshAuthentication.{
     Errors.AuthenticationFailed,
     Errors.InvalidToken,
+    GuestActor,
     Info,
     Jwt,
     Strategy.Otp
@@ -51,7 +52,7 @@ defmodule AshAuthentication.Strategy.Otp.SignInPreparation do
   end
 
   defp after_action(_query, [user], strategy, otp_code, context) do
-    context_opts = Ash.Context.to_opts(context)
+    context_opts = GuestActor.internal_opts(context)
     subject = AshAuthentication.user_to_subject(user)
     normalized_otp = Otp.normalize_otp(strategy, otp_code)
     jti = Otp.compute_deterministic_jti(strategy, subject, normalized_otp)

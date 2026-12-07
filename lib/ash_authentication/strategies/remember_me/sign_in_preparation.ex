@@ -11,7 +11,7 @@ defmodule AshAuthentication.Strategy.RememberMe.SignInPreparation do
   """
   use Ash.Resource.Preparation
   alias Ash.{Query, Resource, Resource.Preparation}
-  alias AshAuthentication.{Errors.AuthenticationFailed, Info, Jwt}
+  alias AshAuthentication.{Errors.AuthenticationFailed, GuestActor, Info, Jwt}
   require Ash.Query
 
   @doc false
@@ -29,7 +29,7 @@ defmodule AshAuthentication.Strategy.RememberMe.SignInPreparation do
     token = Query.get_argument(query, :token)
 
     with {:ok, claims, _} <-
-           Jwt.verify(token, strategy.resource, Ash.Context.to_opts(context)),
+           Jwt.verify(token, strategy.resource, GuestActor.internal_opts(context)),
          :ok <- verify_token_purpose(claims),
          {:ok, primary_keys} <- extract_primary_keys_from_subject(claims, strategy.resource) do
       query
@@ -78,7 +78,7 @@ defmodule AshAuthentication.Strategy.RememberMe.SignInPreparation do
       |> Map.take(["tenant"])
       |> Map.merge(extra_claims)
 
-    case Jwt.token_for_user(user, claims, Ash.Context.to_opts(context)) do
+    case Jwt.token_for_user(user, claims, GuestActor.internal_opts(context)) do
       {:ok, token, _claims} ->
         {:ok, [Resource.put_metadata(user, :token, token)]}
 

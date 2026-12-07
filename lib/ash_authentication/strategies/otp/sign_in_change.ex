@@ -13,7 +13,7 @@ defmodule AshAuthentication.Strategy.Otp.SignInChange do
 
   use Ash.Resource.Change
   alias Ash.{Changeset, Resource, Resource.Change}
-  alias AshAuthentication.{Errors.InvalidToken, Info, Jwt, Strategy.Otp}
+  alias AshAuthentication.{Errors.InvalidToken, GuestActor, Info, Jwt, Strategy.Otp}
   alias AshAuthentication.Strategy.Otp.SignInHelpers
 
   @doc false
@@ -45,7 +45,7 @@ defmodule AshAuthentication.Strategy.Otp.SignInChange do
         Otp.compute_deterministic_jti_for_identity(strategy, to_string(identity), normalized_otp)
 
       token_resource = Info.authentication_tokens_token_resource!(strategy.resource)
-      context_opts = Ash.Context.to_opts(context)
+      context_opts = GuestActor.internal_opts(context)
 
       changeset
       |> Changeset.force_change_attribute(strategy.identity_field, identity)

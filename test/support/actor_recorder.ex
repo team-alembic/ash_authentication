@@ -21,6 +21,24 @@ defmodule ActorRecorder do
     on_exit(fn -> :telemetry.detach(handler_id) end)
   end
 
+  @doc """
+  Returns the actions recorded so far as `{resource, action, actor}`, oldest first,
+  and forgets them.
+  """
+  @spec runs :: [{module, atom, term}]
+  def runs do
+    receive do
+      {:ash_action, resource, action, actor} -> [{resource, action, actor} | runs()]
+    after
+      0 -> []
+    end
+  end
+
+  @doc "The `{resource, action}` pairs in `runs` that ran as `actor`, without repeats."
+  @spec ran_as([{module, atom, term}], term) :: [{module, atom}]
+  def ran_as(runs, actor),
+    do: for({resource, action, ^actor} <- runs, uniq: true, do: {resource, action})
+
   @doc false
   def handle_event(_event, _measurements, metadata, test_pid) do
     if self() == test_pid do

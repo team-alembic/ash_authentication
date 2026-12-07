@@ -9,7 +9,7 @@ defmodule AshAuthentication.GenerateTokenChange do
 
   use Ash.Resource.Change
   alias Ash.{Changeset, Resource.Change}
-  alias AshAuthentication.{Info, Jwt}
+  alias AshAuthentication.{GuestActor, Info, Jwt}
 
   @doc false
   @impl true
@@ -42,7 +42,7 @@ defmodule AshAuthentication.GenerateTokenChange do
 
   defp generate_token(purpose, record, strategy, context, action_claims)
        when is_integer(strategy.sign_in_token_lifetime) and purpose == :sign_in do
-    opts = Ash.Context.to_opts(context, token_lifetime: strategy.sign_in_token_lifetime)
+    opts = GuestActor.internal_opts(context, token_lifetime: strategy.sign_in_token_lifetime)
     claims = Map.put(action_claims, "purpose", to_string(purpose))
 
     case Jwt.token_for_user(record, claims, opts, context) do
@@ -60,7 +60,7 @@ defmodule AshAuthentication.GenerateTokenChange do
   end
 
   defp generate_token(purpose, record, _strategy, context, action_claims) do
-    opts = Ash.Context.to_opts(context)
+    opts = GuestActor.internal_opts(context)
     claims = Map.put(action_claims, "purpose", to_string(purpose))
 
     case Jwt.token_for_user(record, claims, opts) do

@@ -21,6 +21,7 @@ defmodule AshAuthentication.Strategy.Password.SignInPreparation do
 
   alias AshAuthentication.{
     Errors.AuthenticationFailed,
+    GuestActor,
     Info,
     Jwt,
     Strategy.Password.RequireConfirmed
@@ -102,7 +103,7 @@ defmodule AshAuthentication.Strategy.Password.SignInPreparation do
              record,
              strategy,
              extra_claims,
-             Ash.Context.to_opts(context)
+             GuestActor.internal_opts(context)
            ) do
         {:ok, record} -> {:ok, [record]}
         {:error, error} -> {:error, error}

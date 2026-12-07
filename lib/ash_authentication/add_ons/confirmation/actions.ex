@@ -14,6 +14,7 @@ defmodule AshAuthentication.AddOn.Confirmation.Actions do
   alias AshAuthentication.{
     AddOn.Confirmation,
     Errors.InvalidToken,
+    GuestActor,
     Info,
     Jwt,
     Strategy,
@@ -30,9 +31,12 @@ defmodule AshAuthentication.AddOn.Confirmation.Actions do
   """
   @spec confirm(Confirmation.t(), map, keyword) :: {:ok, Resource.Record.t()} | {:error, any}
   def confirm(strategy, params, opts \\ []) do
+    internal_opts = GuestActor.internal_opts(opts)
+
     with {:ok, token} when is_binary(token) <- Map.fetch(params, "confirm"),
-         {:ok, %{"sub" => subject}, _} <- Jwt.verify(token, strategy.resource, opts),
-         {:ok, user} <- AshAuthentication.subject_to_user(subject, strategy.resource, opts),
+         {:ok, %{"sub" => subject}, _} <- Jwt.verify(token, strategy.resource, internal_opts),
+         {:ok, user} <-
+           AshAuthentication.subject_to_user(subject, strategy.resource, internal_opts),
          {:ok, token_resource} <- Info.authentication_tokens_token_resource(strategy.resource) do
       opts =
         opts
@@ -43,7 +47,10 @@ defmodule AshAuthentication.AddOn.Confirmation.Actions do
       # Confirmation tokens are always stored by `store_changes/3`, regardless
       # of the `store_all_tokens?` flag on the authentication resource, so we
       # always take the lock-and-update path when revoking them.
-      revoke_opts = Keyword.put(opts, :store_all_tokens?, true)
+      revoke_opts =
+        opts
+        |> GuestActor.internal_opts()
+        |> Keyword.put(:store_all_tokens?, true)
 
       user
       |> Changeset.new()

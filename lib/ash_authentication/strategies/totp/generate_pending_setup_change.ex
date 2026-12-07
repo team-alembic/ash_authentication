@@ -19,6 +19,8 @@ defmodule AshAuthentication.Strategy.Totp.GeneratePendingSetupChange do
   """
   use Ash.Resource.Change
 
+  alias AshAuthentication.GuestActor
+
   alias Ash.{Changeset, Resource}
   alias Ash.Error.Framework.AssumptionFailed
   alias AshAuthentication.{Info, Jwt, TokenResource}
@@ -71,7 +73,7 @@ defmodule AshAuthentication.Strategy.Totp.GeneratePendingSetupChange do
 
   defp generate_and_store_setup_token(user, secret, strategy, context) do
     jwt_opts =
-      Keyword.merge(Ash.Context.to_opts(context),
+      Keyword.merge(GuestActor.internal_opts(context),
         purpose: :totp_setup,
         token_lifetime: strategy.setup_token_lifetime
       )
@@ -88,7 +90,7 @@ defmodule AshAuthentication.Strategy.Totp.GeneratePendingSetupChange do
                "purpose" => "totp_setup",
                "extra_data" => %{"secret" => encoded_secret}
              },
-             Ash.Context.to_opts(context)
+             GuestActor.internal_opts(context)
            ) do
         :ok -> {:ok, token}
         {:error, reason} -> {:error, reason}

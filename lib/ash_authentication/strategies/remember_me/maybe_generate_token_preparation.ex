@@ -31,7 +31,7 @@ defmodule AshAuthentication.Strategy.RememberMe.MaybeGenerateTokenPreparation do
   """
   use Ash.Resource.Preparation
   alias Ash.{Error.Unknown, Query, Resource, Resource.Preparation}
-  alias AshAuthentication.{Info, Jwt, Utils}
+  alias AshAuthentication.{GuestActor, Info, Jwt, Utils}
 
   @doc false
   @impl true
@@ -87,7 +87,7 @@ defmodule AshAuthentication.Strategy.RememberMe.MaybeGenerateTokenPreparation do
 
     opts =
       context
-      |> Ash.Context.to_opts()
+      |> GuestActor.internal_opts()
       |> Keyword.put(:purpose, :remember_me)
       |> Keyword.put(:token_lifetime, strategy.token_lifetime)
 

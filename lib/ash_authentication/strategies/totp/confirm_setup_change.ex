@@ -22,6 +22,8 @@ defmodule AshAuthentication.Strategy.Totp.ConfirmSetupChange do
   """
   use Ash.Resource.Change
 
+  alias AshAuthentication.GuestActor
+
   alias Ash.Changeset
   alias Ash.Error.Framework.AssumptionFailed
   alias AshAuthentication.{Errors.AuthenticationFailed, Info, Jwt, TokenResource}
@@ -92,14 +94,14 @@ defmodule AshAuthentication.Strategy.Totp.ConfirmSetupChange do
   # secret on whichever record the caller points the action at.
   defp verify_token_and_get_secret(setup_token, record, strategy, context) do
     with {:ok, %{"jti" => jti, "sub" => subject}, _resource} <-
-           Jwt.verify(setup_token, strategy.resource, Ash.Context.to_opts(context), context),
+           Jwt.verify(setup_token, strategy.resource, GuestActor.internal_opts(context), context),
          {:subject, true} <- {:subject, Jwt.subject_matches_record?(subject, record)},
          {:ok, token_resource} <- Info.authentication_tokens_token_resource(strategy.resource),
          {:ok, [token_record]} <-
            TokenResource.Actions.get_token(
              token_resource,
              %{"jti" => jti, "purpose" => "totp_setup"},
-             Ash.Context.to_opts(context)
+             GuestActor.internal_opts(context)
            ),
          {:ok, encoded_secret} <- get_extra_data_secret(token_record) do
       case Base.decode64(encoded_secret) do
@@ -153,7 +155,7 @@ defmodule AshAuthentication.Strategy.Totp.ConfirmSetupChange do
       TokenResource.Actions.revoke(
         token_resource,
         setup_token,
-        Keyword.merge(Ash.Context.to_opts(context), store_all_tokens?: true)
+        Keyword.merge(GuestActor.internal_opts(context), store_all_tokens?: true)
       )
     end
   end

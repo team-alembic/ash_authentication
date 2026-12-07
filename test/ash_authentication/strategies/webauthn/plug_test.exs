@@ -6,7 +6,7 @@ defmodule AshAuthentication.Strategy.WebAuthn.PlugTest do
   use DataCase, async: false
 
   import Plug.Test
-  alias AshAuthentication.Info
+  alias AshAuthentication.{Info, Jwt}
   alias AshAuthentication.Plug.Helpers
   alias AshAuthentication.Strategy.WebAuthn
 
@@ -77,17 +77,34 @@ defmodule AshAuthentication.Strategy.WebAuthn.PlugTest do
   end
 
   describe "a guest actor" do
-    test "is the actor that the sign-in token exchange runs as", %{strategy: strategy} do
+    test "is the actor of the sign-in token exchange, not of the calls it makes inside", %{
+      strategy: strategy
+    } do
+      user = build_user_with_webauthn()
+
+      {:ok, token, _claims} =
+        Jwt.token_for_user(user, %{"purpose" => "sign_in"}, purpose: :sign_in)
+
       ActorRecorder.attach()
       guest = %{guest: "visitor"}
 
-      :post
-      |> conn("/user_with_webauthn/webauthn/sign_in_with_token", %{"token" => "not-a-token"})
-      |> SessionPipeline.call([])
-      |> Helpers.set_guest_actor(guest)
-      |> WebAuthn.Plug.sign_in_with_token(strategy)
+      conn =
+        :post
+        |> conn("/user_with_webauthn/webauthn/sign_in_with_token", %{"token" => token})
+        |> SessionPipeline.call([])
+        |> Helpers.set_guest_actor(guest)
+        |> WebAuthn.Plug.sign_in_with_token(strategy)
 
-      assert_received {:ash_action, Example.UserWithWebAuthn, _action, ^guest}
+      assert {:ok, _user} = conn.private[:authentication_result]
+      runs = ActorRecorder.runs()
+
+      assert ActorRecorder.ran_as(runs, guest) == [
+               {Example.UserWithWebAuthn, strategy.sign_in_with_token_action_name}
+             ]
+
+      internal = ActorRecorder.ran_as(runs, nil)
+      assert {Example.Token, :revoke_token} in internal
+      assert {Example.Token, :store_token} in internal
     end
 
     test "is not the user that a credential challenge is issued for", %{strategy: strategy} do

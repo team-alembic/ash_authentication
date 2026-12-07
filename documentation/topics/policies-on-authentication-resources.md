@@ -44,5 +44,6 @@ end
 
 Strategy actions that lead up to someone being signed in, such as registering or
 signing in, then run as the guest, even when the request already has an actor.
-Actions on behalf of a user who is already signed in keep running as the request's
-actor.
+Only the actions themselves run as the guest: what they do inside runs as it would
+without one. Actions on behalf of a user who is already signed in keep running as
+the request's actor.

@@ -15,7 +15,7 @@ defmodule AshAuthentication.AddOn.LogOutEverywhere.OnPasswordChange do
   """
   use Ash.Resource.Change
 
-  alias AshAuthentication.{Info, Strategy}
+  alias AshAuthentication.{GuestActor, Info, Strategy}
 
   @impl true
   def change(changeset, opts, context) do
@@ -47,7 +47,7 @@ defmodule AshAuthentication.AddOn.LogOutEverywhere.OnPasswordChange do
              strategy,
              :log_out_everywhere,
              %{user: result},
-             Ash.Context.to_opts(context)
+             GuestActor.internal_opts(context)
            ) do
       {:ok, result}
     end

@@ -9,7 +9,7 @@ defmodule AshAuthentication.Strategy.Password.ResetTokenValidation do
 
   use Ash.Resource.Validation
   alias Ash.{Changeset, Error.Changes.InvalidArgument, Resource.Validation}
-  alias AshAuthentication.{Info, Jwt}
+  alias AshAuthentication.{GuestActor, Info, Jwt}
 
   @doc false
   @impl true
@@ -21,7 +21,7 @@ defmodule AshAuthentication.Strategy.Password.ResetTokenValidation do
     with {:ok, strategy} <- Info.strategy_for_action(changeset.resource, changeset.action.name),
          token when is_binary(token) <- Changeset.get_argument(changeset, :reset_token),
          {:ok, %{"act" => token_action, "sub" => subject}, _} <-
-           Jwt.verify(token, changeset.resource, Ash.Context.to_opts(context)),
+           Jwt.verify(token, changeset.resource, GuestActor.internal_opts(context)),
          true <- subject_matches?(subject, changeset.data),
          {:ok, resettable} <- Map.fetch(strategy, :resettable),
          true <- to_string(resettable.password_reset_action_name) == token_action do

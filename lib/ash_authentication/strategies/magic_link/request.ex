@@ -8,7 +8,15 @@ defmodule AshAuthentication.Strategy.MagicLink.Request do
   """
   use Ash.Resource.Actions.Implementation
   alias Ash.{ActionInput, Query}
-  alias AshAuthentication.{AddOn.AuditLog.Auditor, Errors.SenderFailed, Info, Strategy.MagicLink}
+
+  alias AshAuthentication.{
+    AddOn.AuditLog.Auditor,
+    Errors.SenderFailed,
+    GuestActor,
+    Info,
+    Strategy.MagicLink
+  }
+
   # require Ash.Query
 
   @doc false
@@ -16,7 +24,7 @@ defmodule AshAuthentication.Strategy.MagicLink.Request do
   def run(input, _opts, context) do
     strategy = Info.strategy_for_action!(input.resource, input.action.name)
     identity = ActionInput.get_argument(input, strategy.identity_field)
-    context_opts = Ash.Context.to_opts(context)
+    context_opts = GuestActor.internal_opts(context)
 
     input.resource
     |> Query.set_context(%{

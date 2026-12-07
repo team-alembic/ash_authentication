@@ -31,7 +31,7 @@ defmodule AshAuthentication.Strategy.MagicLink.PlugTest do
   end
 
   describe "request/2" do
-    test "runs as the guest actor" do
+    test "runs as the guest actor, but its lookup does not" do
       ActorRecorder.attach()
       {:ok, strategy} = Info.strategy(Example.User, :magic_link)
       guest = %{guest: "visitor"}
@@ -42,7 +42,9 @@ defmodule AshAuthentication.Strategy.MagicLink.PlugTest do
       |> Helpers.set_guest_actor(guest)
       |> Plug.request(strategy)
 
-      assert_received {:ash_action, Example.User, ^request_action, ^guest}
+      runs = ActorRecorder.runs()
+      assert ActorRecorder.ran_as(runs, guest) == [{Example.User, request_action}]
+      assert {Example.User, :get_by_username} in ActorRecorder.ran_as(runs, nil)
     end
   end
 end

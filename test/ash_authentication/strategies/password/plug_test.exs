@@ -319,7 +319,10 @@ defmodule AshAuthentication.Strategy.Password.PlugTest do
       %{strategy: strategy, guest: %{guest: "visitor"}}
     end
 
-    test "is the actor that registration runs as", %{strategy: strategy, guest: guest} do
+    test "is the actor of registration, not of the calls it makes inside", %{
+      strategy: strategy,
+      guest: guest
+    } do
       password = password()
 
       params = %{
@@ -337,13 +340,16 @@ defmodule AshAuthentication.Strategy.Password.PlugTest do
                |> Plug.register(strategy)
                |> Helpers.get_authentication_result()
 
-      assert_received {:ash_action, Example.User, :register_with_password, ^guest}
+      runs = ActorRecorder.runs()
+      assert ActorRecorder.ran_as(runs, guest) == [{Example.User, :register_with_password}]
+      assert {Example.Token, :store_token} in ActorRecorder.ran_as(runs, nil)
     end
 
-    test "is the actor that sign-in runs as, even when the request has an actor", %{
-      strategy: strategy,
-      guest: guest
-    } do
+    test "is the actor of sign-in when the request has an actor, which the calls inside keep",
+         %{
+           strategy: strategy,
+           guest: guest
+         } do
       password = password()
       user = build_user(password: password, password_confirmation: password)
       params = %{"user" => %{"username" => user.username, "password" => password}}
@@ -356,8 +362,43 @@ defmodule AshAuthentication.Strategy.Password.PlugTest do
                |> Plug.sign_in(strategy)
                |> Helpers.get_authentication_result()
 
-      assert_received {:ash_action, Example.User, :sign_in_with_password, ^guest}
-      refute_received {:ash_action, Example.User, :sign_in_with_password, %Example.User{}}
+      runs = ActorRecorder.runs()
+      assert ActorRecorder.ran_as(runs, guest) == [{Example.User, :sign_in_with_password}]
+      assert {Example.Token, :store_token} in ActorRecorder.ran_as(runs, user)
+    end
+
+    test "is the actor of a password reset, not of the token checks", %{
+      strategy: strategy,
+      guest: guest
+    } do
+      user = build_user()
+      assert {:ok, token} = Password.reset_token_for(strategy, user)
+      new_password = password()
+
+      params = %{
+        "user" => %{
+          "reset_token" => token,
+          "password" => new_password,
+          "password_confirmation" => new_password
+        }
+      }
+
+      assert {_conn, {:ok, _user}} =
+               :post
+               |> conn("/", params)
+               |> Helpers.set_guest_actor(guest)
+               |> Plug.reset(strategy)
+               |> Helpers.get_authentication_result()
+
+      runs = ActorRecorder.runs()
+
+      assert ActorRecorder.ran_as(runs, guest) == [
+               {Example.User, :password_reset_with_password}
+             ]
+
+      internal = ActorRecorder.ran_as(runs, nil)
+      assert {Example.User, :get_by_subject} in internal
+      assert {Example.Token, :revoke_token} in internal
     end
 
     test "without one, sign-in runs as the request's actor", %{strategy: strategy} do

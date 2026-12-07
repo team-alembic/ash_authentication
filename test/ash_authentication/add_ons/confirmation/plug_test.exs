@@ -108,7 +108,7 @@ defmodule AshAuthentication.AddOn.Confirmation.PlugTest do
   end
 
   describe "a guest actor" do
-    test "is the actor that confirmation runs as" do
+    test "is the actor of confirmation, not of the calls it makes inside" do
       ActorRecorder.attach()
       {:ok, strategy} = Info.strategy(Example.User, :confirm)
       guest = %{guest: "visitor"}
@@ -129,7 +129,13 @@ defmodule AshAuthentication.AddOn.Confirmation.PlugTest do
                |> Helpers.get_authentication_result()
 
       confirm_action = strategy.confirm_action_name
-      assert_received {:ash_action, Example.User, ^confirm_action, ^guest}
+      runs = ActorRecorder.runs()
+      assert ActorRecorder.ran_as(runs, guest) == [{Example.User, confirm_action}]
+
+      internal = ActorRecorder.ran_as(runs, nil)
+      assert {Example.User, :get_by_subject} in internal
+      assert {Example.Token, :get_confirmation_changes} in internal
+      assert {Example.Token, :revoke_token} in internal
     end
   end
 end

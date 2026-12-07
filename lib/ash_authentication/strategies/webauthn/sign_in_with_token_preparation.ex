@@ -13,7 +13,7 @@ defmodule AshAuthentication.Strategy.WebAuthn.SignInWithTokenPreparation do
   """
   use Ash.Resource.Preparation
   alias Ash.{Query, Resource, Resource.Preparation}
-  alias AshAuthentication.{Errors.AuthenticationFailed, Info, Jwt, TokenResource}
+  alias AshAuthentication.{Errors.AuthenticationFailed, GuestActor, Info, Jwt, TokenResource}
   require Ash.Query
 
   @doc false
@@ -32,7 +32,7 @@ defmodule AshAuthentication.Strategy.WebAuthn.SignInWithTokenPreparation do
     token = Query.get_argument(query, :token)
 
     with {:ok, claims, _} <-
-           Jwt.verify(token, strategy.resource, Ash.Context.to_opts(context)),
+           Jwt.verify(token, strategy.resource, GuestActor.internal_opts(context)),
          :ok <- verify_sign_in_token_purpose(claims),
          {:ok, primary_keys} <- extract_primary_keys_from_subject(claims, strategy.resource) do
       query
@@ -79,7 +79,7 @@ defmodule AshAuthentication.Strategy.WebAuthn.SignInWithTokenPreparation do
 
     opts =
       context
-      |> Ash.Context.to_opts()
+      |> GuestActor.internal_opts()
       |> Keyword.put(:store_all_tokens?, store_all_tokens?)
 
     case TokenResource.revoke(token_resource, token, opts) do
@@ -112,7 +112,7 @@ defmodule AshAuthentication.Strategy.WebAuthn.SignInWithTokenPreparation do
 
     claims = Map.merge(inherited, extra_claims)
 
-    case Jwt.token_for_user(user, claims, Ash.Context.to_opts(context)) do
+    case Jwt.token_for_user(user, claims, GuestActor.internal_opts(context)) do
       {:ok, token, _claims} ->
         user =
           user

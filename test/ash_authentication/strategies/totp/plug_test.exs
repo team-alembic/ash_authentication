@@ -128,7 +128,7 @@ defmodule AshAuthentication.Strategy.Totp.PlugTest do
   end
 
   describe "a guest actor" do
-    test "is the actor that sign-in runs as" do
+    test "is the actor of sign-in, not of the calls it makes inside" do
       ActorRecorder.attach()
       {:ok, strategy} = Info.strategy(Example.UserWithTotp, :totp)
       guest = %{guest: "visitor"}
@@ -148,7 +148,9 @@ defmodule AshAuthentication.Strategy.Totp.PlugTest do
                |> Helpers.get_authentication_result()
 
       sign_in_action = strategy.sign_in_action_name
-      assert_received {:ash_action, Example.UserWithTotp, ^sign_in_action, ^guest}
+      runs = ActorRecorder.runs()
+      assert ActorRecorder.ran_as(runs, guest) == [{Example.UserWithTotp, sign_in_action}]
+      assert {Example.UserWithTotp, :update} in ActorRecorder.ran_as(runs, nil)
     end
 
     test "is not the user that setup acts for" do

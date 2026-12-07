@@ -8,6 +8,8 @@ defmodule AshAuthentication.AddOn.LogOutEverywhere.Action do
   """
   use Ash.Resource.Actions.Implementation
 
+  alias AshAuthentication.GuestActor
+
   alias Ash.Error.Framework.AssumptionFailed
   alias AshAuthentication.Info
 
@@ -45,7 +47,7 @@ defmodule AshAuthentication.AddOn.LogOutEverywhere.Action do
       |> Ash.bulk_update(
         revoke_all_tokens_action_name,
         %{subject: subject},
-        Ash.Context.to_opts(context,
+        GuestActor.internal_opts(context,
           strategy: [:atomic, :atomic_batches, :stream],
           context: %{private: %{ash_authentication?: true}},
           notify?: true,

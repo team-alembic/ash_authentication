@@ -11,7 +11,14 @@ if Code.ensure_loaded?(Wax.Challenge) do
     and authentication via HTTP requests. Challenges are stored in the Plug session.
     """
 
-    alias AshAuthentication.{Errors.AuthenticationFailed, Info, Strategy, Strategy.WebAuthn}
+    alias AshAuthentication.{
+      Errors.AuthenticationFailed,
+      GuestActor,
+      Info,
+      Strategy,
+      Strategy.WebAuthn
+    }
+
     alias Plug.Conn
     import Ash.PlugHelpers, only: [get_actor: 1, get_tenant: 1, get_context: 1]
 
@@ -355,14 +362,7 @@ if Code.ensure_loaded?(Wax.Challenge) do
       |> Enum.reject(&is_nil(elem(&1, 1)))
     end
 
-    defp guest_opts(conn) do
-      [
-        actor: get_guest_actor(conn) || get_actor(conn),
-        tenant: get_tenant(conn),
-        context: get_context(conn)
-      ]
-      |> Enum.reject(&is_nil(elem(&1, 1)))
-    end
+    defp guest_opts(conn), do: GuestActor.action_opts(opts(conn), get_guest_actor(conn))
 
     defp origin_from_conn(%Conn{scheme: scheme, host: host, port: port}) do
       port_segment =
