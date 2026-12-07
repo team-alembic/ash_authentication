@@ -45,12 +45,17 @@ defmodule AshAuthentication.AddOn.LogOutEverywhere.Action do
       |> Ash.bulk_update(
         revoke_all_tokens_action_name,
         %{subject: subject},
-        Ash.Context.to_opts(context,
+        context
+        |> Ash.Context.to_opts(
           strategy: [:atomic, :atomic_batches, :stream],
-          context: %{private: %{ash_authentication?: true}},
           notify?: true,
           return_errors?: true,
           stop_on_error?: true
+        )
+        |> Keyword.update(
+          :context,
+          %{private: %{ash_authentication?: true}},
+          &Ash.Helpers.deep_merge_maps(&1, %{private: %{ash_authentication?: true}})
         )
       )
       |> case do
