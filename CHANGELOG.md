@@ -11,6 +11,17 @@ See [Conventional Commits](Https://conventionalcommits.org) for commit guideline
 
 <!-- changelog -->
 
+## [v5.0.0-rc.20](https://github.com/team-alembic/ash_authentication/compare/v5.0.0-rc.19...v5.0.0-rc.20) (2026-12-07)
+
+
+
+
+### Bug Fixes:
+
+* [security] oauth2: resolve users through a primary read that requires pagination ([CVE-2026-142372](https://cna.erlef.org/cves/CVE-2026-142372.html), [GHSA-w35m-cw7f-6fpm](https://github.com/team-alembic/ash_authentication/security/advisories/GHSA-w35m-cw7f-6fpm)) by Paul Schoenfelder
+
+* [security] oauth2: reject a sign-in whose identity's user can no longer be read ([CVE-2026-142372](https://cna.erlef.org/cves/CVE-2026-142372.html), [GHSA-w35m-cw7f-6fpm](https://github.com/team-alembic/ash_authentication/security/advisories/GHSA-w35m-cw7f-6fpm)) by NotACop38
+
 ## [v5.0.0-rc.19](https://github.com/team-alembic/ash_authentication/compare/v5.0.0-rc.18...v5.0.0-rc.19) (2026-12-03)
 ### Breaking Changes:
 
