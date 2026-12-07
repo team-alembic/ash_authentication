@@ -345,26 +345,37 @@ defmodule AshAuthentication.Strategy.Password.PlugTest do
       assert {Example.Token, :store_token} in ActorRecorder.ran_as(runs, nil)
     end
 
-    test "is the actor of sign-in when the request has an actor, which the calls inside keep",
+    test "is not the actor when the request has one, so a signed-in user resets as themselves",
          %{
            strategy: strategy,
            guest: guest
          } do
-      password = password()
-      user = build_user(password: password, password_confirmation: password)
-      params = %{"user" => %{"username" => user.username, "password" => password}}
+      user = build_user()
+      assert {:ok, token} = Password.reset_token_for(strategy, user)
+      new_password = password()
+
+      params = %{
+        "user" => %{
+          "reset_token" => token,
+          "password" => new_password,
+          "password_confirmation" => new_password
+        }
+      }
 
       assert {_conn, {:ok, _user}} =
                :post
                |> conn("/", params)
                |> Ash.PlugHelpers.set_actor(user)
                |> Helpers.set_guest_actor(guest)
-               |> Plug.sign_in(strategy)
+               |> Plug.reset(strategy)
                |> Helpers.get_authentication_result()
 
       runs = ActorRecorder.runs()
-      assert ActorRecorder.ran_as(runs, guest) == [{Example.User, :sign_in_with_password}]
-      assert {Example.Token, :store_token} in ActorRecorder.ran_as(runs, user)
+      assert ActorRecorder.ran_as(runs, guest) == []
+
+      ran_as_user = ActorRecorder.ran_as(runs, user)
+      assert {Example.User, :password_reset_with_password} in ran_as_user
+      assert {Example.Token, :revoke_token} in ran_as_user
     end
 
     test "is the actor of a password reset, not of the token checks", %{

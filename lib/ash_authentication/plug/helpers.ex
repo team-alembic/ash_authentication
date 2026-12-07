@@ -628,10 +628,9 @@ defmodule AshAuthentication.Plug.Helpers do
   Sets the guest actor, the actor for strategy actions that lead up to someone
   being signed in, such as registering or signing in.
 
-  Those actions run as the guest actor even when the request already has an actor,
-  and as the request's actor when no guest actor is set. Only the actions themselves
-  run as the guest: what they do inside runs as it would without one. Actions on
-  behalf of a user who is already signed in ignore it.
+  Those actions run as the guest actor when the request has no actor of its own,
+  so a signed-in user keeps running them as themselves. Only the actions themselves
+  run as the guest: what they do inside runs as it would without one.
 
   ## Examples
 
