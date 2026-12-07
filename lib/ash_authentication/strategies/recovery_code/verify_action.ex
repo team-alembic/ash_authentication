@@ -21,6 +21,7 @@ defmodule AshAuthentication.Strategy.RecoveryCode.VerifyAction do
   import Ash.Expr, only: [ref: 1]
   import AshAuthentication.Utils, only: [maybe_lock: 2]
   alias Ash.ActionInput
+  alias AshAuthentication.AddOn.AuditLog.Auditor
   alias AshAuthentication.Info
 
   @doc false
@@ -34,10 +35,18 @@ defmodule AshAuthentication.Strategy.RecoveryCode.VerifyAction do
 
     {:ok, strategy} = Info.strategy_for_action(input.resource, input.action.name)
 
-    if strategy.hash_provider.deterministic?() do
-      verify_deterministic(user, code, strategy, ash_context, opts)
-    else
-      verify_non_deterministic(user, code, strategy, opts)
+    result =
+      if strategy.hash_provider.deterministic?() do
+        verify_deterministic(user, code, strategy, ash_context, opts)
+      else
+        verify_non_deterministic(user, code, strategy, opts)
+      end
+
+    # A wrong code is a result, not an error, which the audit log would record
+    # as a success.
+    with {:ok, nil} <- result do
+      Auditor.record_status_override(input, :failure)
+      result
     end
   end
 

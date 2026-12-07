@@ -7,6 +7,7 @@ defmodule AshAuthentication.Strategy.RecoveryCode.ActionsTest do
   use DataCase
 
   alias AshAuthentication.{
+    AuditLogResource.Batcher,
     Errors.AuthenticationFailed,
     Info,
     Strategy,
@@ -83,6 +84,22 @@ defmodule AshAuthentication.Strategy.RecoveryCode.ActionsTest do
                  authorize?: false
                )
                |> Ash.run_action()
+    end
+
+    test "it is refused after too many invalid codes" do
+      start_supervised!({Batcher, otp_app: :ash_authentication})
+      user = build_user_with_recovery_codes()
+      {:ok, strategy} = Info.strategy(Example.UserWithRecoveryCodes, :audited_recovery_code)
+
+      {_user, codes} = generate_codes(strategy, user)
+
+      for _ <- 1..5 do
+        assert {:error, _} = Actions.verify(strategy, %{user: user, code: "invalidcode"}, [])
+      end
+
+      Batcher.flush()
+
+      assert {:error, _} = Actions.verify(strategy, %{user: user, code: List.first(codes)}, [])
     end
 
     test "recovery codes are single-use (deleted after verification)" do

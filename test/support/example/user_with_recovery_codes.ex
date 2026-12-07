@@ -42,6 +42,12 @@ defmodule Example.UserWithRecoveryCodes do
       signing_secret &get_config/2
     end
 
+    add_ons do
+      audit_log do
+        audit_log_resource Example.AuditLog
+      end
+    end
+
     strategies do
       password do
         identity_field :email
@@ -50,6 +56,12 @@ defmodule Example.UserWithRecoveryCodes do
       recovery_code do
         recovery_code_resource Example.RecoveryCode
         brute_force_strategy {:preparation, Example.TotpNoopPreparation}
+      end
+
+      # The same codes, verified under the audit log's brute force protection.
+      recovery_code :audited_recovery_code do
+        recovery_code_resource Example.RecoveryCode
+        brute_force_strategy {:audit_log, :audit_log}
       end
     end
   end

@@ -208,6 +208,8 @@ defmodule AshAuthentication.Strategy.Otp.AuditLogBruteForceTest do
       user = build_user_with_audit_log()
       {:ok, strategy} = Info.strategy(Example.UserWithAuditLog, :otp)
 
+      otp_code = request_and_extract_code(strategy, to_string(user.email))
+
       capture_log(fn ->
         for _ <- 1..5 do
           {:error, _} =
@@ -230,7 +232,23 @@ defmodule AshAuthentication.Strategy.Otp.AuditLogBruteForceTest do
                  Strategy.action(strategy, :request, %{"email" => to_string(user.email)}, [])
 
         assert Exception.message(error) =~ "Authentication failed"
+
+        assert {:error, _} =
+                 Strategy.action(
+                   strategy,
+                   :sign_in,
+                   %{"email" => to_string(user.email), "otp" => otp_code},
+                   []
+                 )
       end)
+
+      # The refused sign-in counts against the user as well
+      Batcher.flush()
+      subject = AshAuthentication.user_to_subject(user)
+      failures = otp_audit_entries(:failure, :sign_in_with_otp)
+
+      assert length(failures) == 6
+      assert Enum.all?(failures, &(&1.subject == subject))
     end
   end
 
