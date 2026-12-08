@@ -41,6 +41,24 @@ defmodule AshAuthentication.AddOns.LogOutEverywhereTest do
       assert {:ok, %{id: ^other_id}} = authenticate_session(other_session)
     end
 
+    test "the revocation runs with the caller's shared context" do
+      user = build_user_with_token_required()
+      {:ok, _token, %{"jti" => jti}} = Jwt.token_for_user(user)
+      strategy = Info.strategy!(Example.UserWithTokenRequired, :log_out_everywhere)
+
+      assert :ok =
+               Strategy.action(strategy, :log_out_everywhere, %{user: user},
+                 actor: self(),
+                 context: %{shared: %{request_id: "abc"}}
+               )
+
+      assert_receive {:token_notification,
+                      %{data: %{jti: ^jti, purpose: "revocation"}, changeset: changeset}}
+
+      assert %{shared: %{request_id: "abc"}, private: %{ash_authentication?: true}} =
+               changeset.context
+    end
+
     test "all existing tokens for a user a revoked" do
       user = build_user_with_token_required()
       strategy = Info.strategy!(Example.UserWithTokenRequired, :log_out_everywhere)
