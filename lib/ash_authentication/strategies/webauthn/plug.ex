@@ -74,7 +74,16 @@ if Code.ensure_loaded?(Wax.Challenge) do
         challenge ->
           conn = Conn.delete_session(conn, @session_key)
           params = subject_params(conn, strategy)
-          opts = guest_opts(conn) ++ [challenge: challenge]
+
+          opts =
+            [
+              actor: get_actor(conn) || get_guest_actor(conn),
+              tenant: get_tenant(conn),
+              context: get_context(conn),
+              challenge: challenge
+            ]
+            |> Enum.reject(&is_nil(elem(&1, 1)))
+
           result = Strategy.action(strategy, :register, params, opts)
           store_authentication_result(conn, result)
       end
@@ -135,7 +144,15 @@ if Code.ensure_loaded?(Wax.Challenge) do
     @spec sign_in_with_token(Conn.t(), WebAuthn.t()) :: Conn.t()
     def sign_in_with_token(conn, strategy) do
       params = conn.params
-      opts = guest_opts(conn)
+
+      opts =
+        [
+          actor: get_actor(conn) || get_guest_actor(conn),
+          tenant: get_tenant(conn),
+          context: get_context(conn)
+        ]
+        |> Enum.reject(&is_nil(elem(&1, 1)))
+
       result = Strategy.action(strategy, :sign_in_with_token, params, opts)
       store_authentication_result(conn, result)
     end
@@ -353,13 +370,6 @@ if Code.ensure_loaded?(Wax.Challenge) do
     defp opts(conn) do
       [actor: get_actor(conn), tenant: get_tenant(conn), context: get_context(conn)]
       |> Enum.reject(&is_nil(elem(&1, 1)))
-    end
-
-    defp guest_opts(conn) do
-      case get_guest_actor(conn) do
-        nil -> opts(conn)
-        guest_actor -> Keyword.put_new(opts(conn), :actor, guest_actor)
-      end
     end
 
     defp origin_from_conn(%Conn{scheme: scheme, host: host, port: port}) do

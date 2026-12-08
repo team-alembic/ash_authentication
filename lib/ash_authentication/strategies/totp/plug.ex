@@ -38,7 +38,15 @@ defmodule AshAuthentication.Strategy.Totp.Plug do
   @spec sign_in(Conn.t(), Totp.t()) :: Conn.t()
   def sign_in(conn, strategy) do
     params = subject_params(conn, strategy)
-    opts = guest_opts(conn)
+
+    opts =
+      [
+        actor: get_actor(conn) || get_guest_actor(conn),
+        tenant: get_tenant(conn),
+        context: get_context(conn)
+      ]
+      |> Enum.reject(&is_nil(elem(&1, 1)))
+
     result = Strategy.action(strategy, :sign_in, params, opts)
     store_authentication_result(conn, result)
   end
@@ -92,12 +100,5 @@ defmodule AshAuthentication.Strategy.Totp.Plug do
   defp opts(conn) do
     [actor: get_actor(conn), tenant: get_tenant(conn), context: get_context(conn)]
     |> Enum.reject(&is_nil(elem(&1, 1)))
-  end
-
-  defp guest_opts(conn) do
-    case get_guest_actor(conn) do
-      nil -> opts(conn)
-      guest_actor -> Keyword.put_new(opts(conn), :actor, guest_actor)
-    end
   end
 end
