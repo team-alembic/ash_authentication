@@ -11,7 +11,6 @@ defmodule AshAuthentication.Strategy.Totp.VerifyAction do
   """
   use Ash.Resource.Actions.Implementation
   alias Ash.ActionInput
-  alias AshAuthentication.GuestActor
   alias AshAuthentication.Info
   alias AshAuthentication.Strategy.Totp.Helpers
 
@@ -23,7 +22,7 @@ defmodule AshAuthentication.Strategy.Totp.VerifyAction do
 
     load_opts =
       context
-      |> GuestActor.internal_opts(lazy?: true, reuse_values?: true)
+      |> Ash.Context.to_opts(lazy?: true, reuse_values?: true)
 
     with :ok <- Helpers.validate_totp_code(totp_code),
          {:ok, strategy} <- Info.strategy_for_action(input.resource, input.action.name),

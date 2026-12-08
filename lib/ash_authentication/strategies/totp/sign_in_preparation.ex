@@ -19,7 +19,7 @@ defmodule AshAuthentication.Strategy.Totp.SignInPreparation do
   use Ash.Resource.Preparation
   require Ash.Expr
   alias Ash.{Changeset, Query, Resource}
-  alias AshAuthentication.{Errors.AuthenticationFailed, GuestActor, Info, Jwt}
+  alias AshAuthentication.{Errors.AuthenticationFailed, Info, Jwt}
   alias AshAuthentication.Strategy.Totp.Helpers
 
   @doc false
@@ -78,7 +78,7 @@ defmodule AshAuthentication.Strategy.Totp.SignInPreparation do
   end
 
   defp complete_authentication(record, query, strategy, context) do
-    opts = GuestActor.internal_opts(context)
+    opts = Ash.Context.to_opts(context)
     code_timestamp = current_code_timestamp(strategy.period)
 
     case atomic_update_last_totp_at(record, strategy, code_timestamp, opts) do

@@ -629,8 +629,9 @@ defmodule AshAuthentication.Plug.Helpers do
   being signed in, such as registering or signing in.
 
   Those actions run as the guest actor when the request has no actor of its own,
-  so a signed-in user keeps running them as themselves. Only the actions themselves
-  run as the guest: what they do inside runs as it would without one.
+  so a signed-in user keeps running them as themselves. The guest takes the place
+  of the missing actor in everything those actions do, including the calls they
+  make inside, such as storing tokens, just as a signed-in user's actor would.
 
   ## Examples
 

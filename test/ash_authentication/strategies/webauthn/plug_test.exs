@@ -77,7 +77,7 @@ defmodule AshAuthentication.Strategy.WebAuthn.PlugTest do
   end
 
   describe "a guest actor" do
-    test "is the actor of the sign-in token exchange, not of the calls it makes inside", %{
+    test "is the actor of the sign-in token exchange and of the calls it makes inside", %{
       strategy: strategy
     } do
       user = build_user_with_webauthn()
@@ -97,14 +97,11 @@ defmodule AshAuthentication.Strategy.WebAuthn.PlugTest do
 
       assert {:ok, _user} = conn.private[:authentication_result]
       runs = ActorRecorder.runs()
-
-      assert ActorRecorder.ran_as(runs, guest) == [
-               {Example.UserWithWebAuthn, strategy.sign_in_with_token_action_name}
-             ]
-
-      internal = ActorRecorder.ran_as(runs, nil)
-      assert {Example.Token, :revoke_token} in internal
-      assert {Example.Token, :store_token} in internal
+      ran_as_guest = ActorRecorder.ran_as(runs, guest)
+      assert {Example.UserWithWebAuthn, strategy.sign_in_with_token_action_name} in ran_as_guest
+      assert {Example.Token, :revoke_token} in ran_as_guest
+      assert {Example.Token, :store_token} in ran_as_guest
+      assert ActorRecorder.ran_as(runs, nil) == []
     end
 
     test "is not the user that a credential challenge is issued for", %{strategy: strategy} do

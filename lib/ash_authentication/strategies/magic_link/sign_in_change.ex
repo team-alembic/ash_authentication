@@ -9,7 +9,7 @@ defmodule AshAuthentication.Strategy.MagicLink.SignInChange do
 
   use Ash.Resource.Change
   alias Ash.{Changeset, Resource, Resource.Change}
-  alias AshAuthentication.{Errors.InvalidToken, GuestActor, Info, Jwt, TokenResource}
+  alias AshAuthentication.{Errors.InvalidToken, Info, Jwt, TokenResource}
 
   @doc false
   @impl true
@@ -27,7 +27,7 @@ defmodule AshAuthentication.Strategy.MagicLink.SignInChange do
              {:verified,
               {:ok, %{"act" => token_action, "sub" => subject, "identity" => identity}, _}} <-
                {:verified,
-                Jwt.verify(token, changeset.resource, GuestActor.internal_opts(context), context)},
+                Jwt.verify(token, changeset.resource, Ash.Context.to_opts(context), context)},
              {:action, ^token_action} <-
                {:action, to_string(strategy.sign_in_action_name)},
              {:subject_matches, %URI{path: ^subject_name}} <-
@@ -75,7 +75,7 @@ defmodule AshAuthentication.Strategy.MagicLink.SignInChange do
   end
 
   defp generate_token_for_record(record, extra_claims, context) do
-    case Jwt.token_for_user(record, extra_claims, GuestActor.internal_opts(context)) do
+    case Jwt.token_for_user(record, extra_claims, Ash.Context.to_opts(context)) do
       {:ok, token, _claims} -> {:ok, Resource.put_metadata(record, :token, token)}
       {:error, error} -> {:error, error}
     end
@@ -88,7 +88,7 @@ defmodule AshAuthentication.Strategy.MagicLink.SignInChange do
 
       opts =
         context
-        |> GuestActor.internal_opts()
+        |> Ash.Context.to_opts()
         |> Keyword.put(:store_all_tokens?, store_all_tokens?)
 
       TokenResource.revoke(token_resource, token, opts)

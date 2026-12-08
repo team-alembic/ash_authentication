@@ -21,7 +21,6 @@ defmodule AshAuthentication.Strategy.OAuth2.Actions do
     AddOn.Confirmation,
     Errors,
     Errors.ConfirmationRequired,
-    GuestActor,
     Info,
     Strategy.OAuth2
   }
@@ -128,12 +127,7 @@ defmodule AshAuthentication.Strategy.OAuth2.Actions do
       {:error, error} ->
         case find_confirmation_required(error) do
           {:ok, confirmation_required} ->
-            {:error,
-             confirmation_required(
-               strategy,
-               confirmation_required,
-               GuestActor.internal_opts(options)
-             )}
+            {:error, confirmation_required(strategy, confirmation_required, options)}
 
           :error ->
             {:error,

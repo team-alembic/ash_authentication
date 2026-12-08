@@ -21,7 +21,6 @@ defmodule AshAuthentication.Strategy.RecoveryCode.VerifyAction do
   import Ash.Expr, only: [ref: 1]
   import AshAuthentication.Utils, only: [maybe_lock: 2]
   alias Ash.ActionInput
-  alias AshAuthentication.GuestActor
   alias AshAuthentication.Info
 
   @doc false
@@ -30,7 +29,7 @@ defmodule AshAuthentication.Strategy.RecoveryCode.VerifyAction do
     user = ActionInput.get_argument(input, :user)
     code = ActionInput.get_argument(input, :code)
 
-    opts = context |> GuestActor.internal_opts()
+    opts = context |> Ash.Context.to_opts()
     ash_context = input.context
 
     {:ok, strategy} = Info.strategy_for_action(input.resource, input.action.name)

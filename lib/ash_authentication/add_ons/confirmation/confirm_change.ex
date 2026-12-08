@@ -12,7 +12,6 @@ defmodule AshAuthentication.AddOn.Confirmation.ConfirmChange do
   alias AshAuthentication.{
     AddOn.Confirmation.Actions,
     Errors.InvalidToken,
-    GuestActor,
     Info,
     Jwt,
     Strategy.OAuth2,
@@ -52,7 +51,7 @@ defmodule AshAuthentication.AddOn.Confirmation.ConfirmChange do
   end
 
   defp apply_confirmation_token(changeset, strategy, context) do
-    opts = GuestActor.internal_opts(context)
+    opts = Ash.Context.to_opts(context)
 
     with token when is_binary(token) <-
            Changeset.get_argument(changeset, :confirm),
@@ -106,7 +105,7 @@ defmodule AshAuthentication.AddOn.Confirmation.ConfirmChange do
   # `on_untrusted_email_match :confirm`: when the confirmed token carries a
   # pending provider identity link, create it once the user is confirmed.
   defp maybe_link_identity(changeset, strategy, jti, context) do
-    case Actions.get_identity_link(strategy, jti, GuestActor.internal_opts(context)) do
+    case Actions.get_identity_link(strategy, jti, Ash.Context.to_opts(context)) do
       {:ok, payload} ->
         Changeset.after_action(changeset, fn _changeset, user ->
           link_identity(user, payload, context)
@@ -148,7 +147,7 @@ defmodule AshAuthentication.AddOn.Confirmation.ConfirmChange do
                strategy: OAuth2.identity_strategy_name(oauth_strategy),
                user_id: user.id
              },
-             GuestActor.internal_opts(context)
+             Ash.Context.to_opts(context)
            ) do
       {:ok, user}
     end

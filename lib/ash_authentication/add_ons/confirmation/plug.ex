@@ -7,7 +7,7 @@ defmodule AshAuthentication.AddOn.Confirmation.Plug do
   Handlers for incoming OAuth2 HTTP requests.
   """
 
-  alias AshAuthentication.{AddOn.Confirmation, GuestActor, Info, Strategy}
+  alias AshAuthentication.{AddOn.Confirmation, Info, Strategy}
   alias AshAuthentication.Errors.InvalidToken
   alias Plug.Conn
 
@@ -63,9 +63,12 @@ defmodule AshAuthentication.AddOn.Confirmation.Plug do
   ])
 
   defp opts(conn) do
-    [actor: get_actor(conn), tenant: get_tenant(conn), context: get_context(conn) || %{}]
+    [
+      actor: get_actor(conn) || get_guest_actor(conn),
+      tenant: get_tenant(conn),
+      context: get_context(conn) || %{}
+    ]
     |> Enum.reject(&is_nil(elem(&1, 1)))
-    |> GuestActor.action_opts(get_guest_actor(conn))
   end
 
   defp params(strategy, params) when strategy.require_interaction? do

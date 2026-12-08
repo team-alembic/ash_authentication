@@ -9,7 +9,7 @@ defmodule AshAuthentication.Strategy.Totp.Plug do
   Handles setup and sign-in for TOTP authentication.
   """
 
-  alias AshAuthentication.{GuestActor, Info, Strategy, Strategy.Totp}
+  alias AshAuthentication.{Info, Strategy, Strategy.Totp}
   alias Plug.Conn
   import Ash.PlugHelpers, only: [get_actor: 1, get_tenant: 1, get_context: 1]
 
@@ -94,5 +94,10 @@ defmodule AshAuthentication.Strategy.Totp.Plug do
     |> Enum.reject(&is_nil(elem(&1, 1)))
   end
 
-  defp guest_opts(conn), do: GuestActor.action_opts(opts(conn), get_guest_actor(conn))
+  defp guest_opts(conn) do
+    case get_guest_actor(conn) do
+      nil -> opts(conn)
+      guest_actor -> Keyword.put_new(opts(conn), :actor, guest_actor)
+    end
+  end
 end

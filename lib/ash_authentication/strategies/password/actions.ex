@@ -14,7 +14,6 @@ defmodule AshAuthentication.Strategy.Password.Actions do
 
   alias AshAuthentication.{
     Errors,
-    GuestActor,
     Info,
     Jwt,
     Strategy.Password,
@@ -281,20 +280,19 @@ defmodule AshAuthentication.Strategy.Password.Actions do
         params,
         options
       ) do
-    internal_opts = GuestActor.internal_opts(options)
-
     with {:ok, token} when is_binary(token) <- Map.fetch(params, "reset_token"),
-         {:ok, %{"sub" => subject}, resource} <-
-           Jwt.verify(token, strategy.resource, internal_opts),
-         {:ok, user} <- AshAuthentication.subject_to_user(subject, resource, internal_opts) do
+         {:ok, %{"sub" => subject}, resource} <- Jwt.verify(token, strategy.resource, options),
+         {:ok, user} <- AshAuthentication.subject_to_user(subject, resource, options) do
       options =
         options
         |> Keyword.put_new_lazy(:domain, fn -> Info.domain!(strategy.resource) end)
 
       revoke_opts =
-        options
-        |> GuestActor.internal_opts()
-        |> Keyword.put(:store_all_tokens?, Info.authentication_tokens_store_all_tokens?(resource))
+        Keyword.put(
+          options,
+          :store_all_tokens?,
+          Info.authentication_tokens_store_all_tokens?(resource)
+        )
 
       user
       |> Changeset.new()

@@ -319,7 +319,7 @@ defmodule AshAuthentication.Strategy.Password.PlugTest do
       %{strategy: strategy, guest: %{guest: "visitor"}}
     end
 
-    test "is the actor of registration, not of the calls it makes inside", %{
+    test "is the actor of registration and of the calls it makes inside", %{
       strategy: strategy,
       guest: guest
     } do
@@ -341,8 +341,10 @@ defmodule AshAuthentication.Strategy.Password.PlugTest do
                |> Helpers.get_authentication_result()
 
       runs = ActorRecorder.runs()
-      assert ActorRecorder.ran_as(runs, guest) == [{Example.User, :register_with_password}]
-      assert {Example.Token, :store_token} in ActorRecorder.ran_as(runs, nil)
+      ran_as_guest = ActorRecorder.ran_as(runs, guest)
+      assert {Example.User, :register_with_password} in ran_as_guest
+      assert {Example.Token, :store_token} in ran_as_guest
+      assert ActorRecorder.ran_as(runs, nil) == []
     end
 
     test "is not the actor when the request has one, so a signed-in user resets as themselves",
@@ -378,7 +380,7 @@ defmodule AshAuthentication.Strategy.Password.PlugTest do
       assert {Example.Token, :revoke_token} in ran_as_user
     end
 
-    test "is the actor of a password reset, not of the token checks", %{
+    test "is the actor of a password reset and of its token checks", %{
       strategy: strategy,
       guest: guest
     } do
@@ -394,6 +396,8 @@ defmodule AshAuthentication.Strategy.Password.PlugTest do
         }
       }
 
+      _setup_runs = ActorRecorder.runs()
+
       assert {_conn, {:ok, _user}} =
                :post
                |> conn("/", params)
@@ -402,14 +406,11 @@ defmodule AshAuthentication.Strategy.Password.PlugTest do
                |> Helpers.get_authentication_result()
 
       runs = ActorRecorder.runs()
-
-      assert ActorRecorder.ran_as(runs, guest) == [
-               {Example.User, :password_reset_with_password}
-             ]
-
-      internal = ActorRecorder.ran_as(runs, nil)
-      assert {Example.User, :get_by_subject} in internal
-      assert {Example.Token, :revoke_token} in internal
+      ran_as_guest = ActorRecorder.ran_as(runs, guest)
+      assert {Example.User, :password_reset_with_password} in ran_as_guest
+      assert {Example.User, :get_by_subject} in ran_as_guest
+      assert {Example.Token, :revoke_token} in ran_as_guest
+      assert ActorRecorder.ran_as(runs, nil) == []
     end
 
     test "without one, sign-in runs as the request's actor", %{strategy: strategy} do

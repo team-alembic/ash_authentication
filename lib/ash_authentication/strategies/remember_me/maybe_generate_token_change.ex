@@ -31,7 +31,7 @@ defmodule AshAuthentication.Strategy.RememberMe.MaybeGenerateTokenChange do
   """
   use Ash.Resource.Change
   alias Ash.{Error.Unknown, Resource}
-  alias AshAuthentication.{GuestActor, Info, Jwt, Utils}
+  alias AshAuthentication.{Info, Jwt, Utils}
 
   @impl true
   def change(changeset, options, context) do
@@ -77,7 +77,7 @@ defmodule AshAuthentication.Strategy.RememberMe.MaybeGenerateTokenChange do
 
     opts =
       context
-      |> GuestActor.internal_opts()
+      |> Ash.Context.to_opts()
       |> Keyword.put(:purpose, :remember_me)
       |> Keyword.put(:token_lifetime, strategy.token_lifetime)
 

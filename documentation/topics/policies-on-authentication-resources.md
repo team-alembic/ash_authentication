@@ -44,5 +44,6 @@ end
 
 Strategy actions that lead up to someone being signed in, such as registering or
 signing in, then run as the guest when the request has no actor of its own. A
-signed-in user keeps running them as themselves. Only the actions themselves run
-as the guest: what they do inside runs as it would without one.
+signed-in user keeps running them as themselves. The guest takes the place of the
+missing actor in everything those actions do, including the calls they make
+inside, such as storing tokens, so policies on those calls see the guest too.

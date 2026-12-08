@@ -43,7 +43,6 @@ defmodule AshAuthentication.Strategy.OAuth2.SignInPreparation do
 
   alias AshAuthentication.{
     Errors.AuthenticationFailed,
-    GuestActor,
     Info,
     Jwt,
     Strategy.OAuth2,
@@ -95,7 +94,7 @@ defmodule AshAuthentication.Strategy.OAuth2.SignInPreparation do
   end
 
   defp handle_sign_in_result(query, [user], strategy, context) do
-    opts = [tenant: context.tenant, actor: GuestActor.internal_opts(context)[:actor]]
+    opts = [tenant: context.tenant, actor: context.actor]
 
     with :ok <- verify_identity(user, query, strategy, opts),
          {:ok, user} <- maybe_update_identity(user, query, strategy, opts),
@@ -227,7 +226,7 @@ defmodule AshAuthentication.Strategy.OAuth2.SignInPreparation do
 
   defp maybe_generate_token(user, extra_claims, context) do
     if AshAuthentication.Info.authentication_tokens_enabled?(user.__struct__) do
-      case Jwt.token_for_user(user, extra_claims, GuestActor.internal_opts(context)) do
+      case Jwt.token_for_user(user, extra_claims, Ash.Context.to_opts(context)) do
         {:ok, token, _claims} ->
           {:ok, %{user | __metadata__: Map.put(user.__metadata__, :token, token)}}
 

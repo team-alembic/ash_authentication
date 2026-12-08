@@ -8,7 +8,7 @@ defmodule AshAuthentication.Strategy.OAuth2.Plug do
   """
 
   alias Ash.Error.Framework.AssumptionFailed
-  alias AshAuthentication.{Errors, GuestActor, Info, Strategy, Strategy.OAuth2}
+  alias AshAuthentication.{Errors, Info, Strategy, Strategy.OAuth2}
   alias Assent.HTTPAdapter
   alias Plug.Conn
   import Ash.PlugHelpers, only: [get_actor: 1, get_tenant: 1, get_context: 1]
@@ -183,9 +183,12 @@ defmodule AshAuthentication.Strategy.OAuth2.Plug do
   )
 
   defp action_opts(conn) do
-    [actor: get_actor(conn), tenant: get_tenant(conn), context: get_context(conn) || %{}]
+    [
+      actor: get_actor(conn) || get_guest_actor(conn),
+      tenant: get_tenant(conn),
+      context: get_context(conn) || %{}
+    ]
     |> Enum.reject(&is_nil(elem(&1, 1)))
-    |> GuestActor.action_opts(get_guest_actor(conn))
   end
 
   defp config_for(strategy, context) do

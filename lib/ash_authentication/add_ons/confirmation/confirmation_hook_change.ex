@@ -40,7 +40,7 @@ defmodule AshAuthentication.AddOn.Confirmation.ConfirmationHookChange do
 
   use Ash.Resource.Change
   alias Ash.{Changeset, Error.Changes.InvalidChanges, Query, Resource.Change}
-  alias AshAuthentication.{AddOn.Confirmation, Errors.SenderFailed, GuestActor, Info}
+  alias AshAuthentication.{AddOn.Confirmation, Errors.SenderFailed, Info}
   import Ash.Expr
   require Logger
 
@@ -341,7 +341,7 @@ defmodule AshAuthentication.AddOn.Confirmation.ConfirmationHookChange do
            strategy,
            original_changeset,
            user,
-           GuestActor.internal_opts(context)
+           Ash.Context.to_opts(context)
          ) do
       {:ok, token} ->
         invoke_confirmation_sender(strategy, user, token, original_changeset, context)

@@ -531,7 +531,7 @@ defmodule AshAuthentication.Strategy.WebAuthn.Actions do
     defp build_ash_opts(strategy, opts, tenant) do
       ash_opts =
         opts
-        |> Keyword.take([:actor, :context])
+        |> Keyword.take([:actor])
         |> Keyword.put_new_lazy(:domain, fn -> Info.domain!(strategy.resource) end)
 
       if tenant, do: Keyword.put(ash_opts, :tenant, tenant), else: ash_opts

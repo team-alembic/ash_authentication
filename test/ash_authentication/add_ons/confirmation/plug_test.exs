@@ -108,8 +108,7 @@ defmodule AshAuthentication.AddOn.Confirmation.PlugTest do
   end
 
   describe "a guest actor" do
-    test "is the actor of confirmation, not of the calls it makes inside" do
-      ActorRecorder.attach()
+    test "is the actor of confirmation and of the calls it makes inside" do
       {:ok, strategy} = Info.strategy(Example.User, :confirm)
       guest = %{guest: "visitor"}
       user = build_user()
@@ -121,6 +120,8 @@ defmodule AshAuthentication.AddOn.Confirmation.PlugTest do
           user
         )
 
+      ActorRecorder.attach()
+
       assert {_conn, {:ok, _confirmed_user}} =
                :post
                |> conn("/", %{"confirm" => token})
@@ -130,12 +131,12 @@ defmodule AshAuthentication.AddOn.Confirmation.PlugTest do
 
       confirm_action = strategy.confirm_action_name
       runs = ActorRecorder.runs()
-      assert ActorRecorder.ran_as(runs, guest) == [{Example.User, confirm_action}]
-
-      internal = ActorRecorder.ran_as(runs, nil)
-      assert {Example.User, :get_by_subject} in internal
-      assert {Example.Token, :get_confirmation_changes} in internal
-      assert {Example.Token, :revoke_token} in internal
+      ran_as_guest = ActorRecorder.ran_as(runs, guest)
+      assert {Example.User, confirm_action} in ran_as_guest
+      assert {Example.User, :get_by_subject} in ran_as_guest
+      assert {Example.Token, :get_confirmation_changes} in ran_as_guest
+      assert {Example.Token, :revoke_token} in ran_as_guest
+      assert ActorRecorder.ran_as(runs, nil) == []
     end
   end
 end

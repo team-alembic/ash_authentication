@@ -18,7 +18,6 @@ defmodule AshAuthentication.Strategy.Password.SignInWithTokenPreparation do
 
   alias AshAuthentication.{
     Errors.AuthenticationFailed,
-    GuestActor,
     Info,
     Jwt,
     Strategy.Password.RequireConfirmed,
@@ -45,7 +44,7 @@ defmodule AshAuthentication.Strategy.Password.SignInWithTokenPreparation do
     token = Query.get_argument(query, :token)
 
     with {:ok, claims, _} <-
-           Jwt.verify(token, strategy.resource, GuestActor.internal_opts(context)),
+           Jwt.verify(token, strategy.resource, Ash.Context.to_opts(context)),
          :ok <- verify_sign_in_token_purpose(claims),
          {:ok, primary_keys} <- extract_primary_keys_from_subject(claims, strategy.resource) do
       query
@@ -92,7 +91,7 @@ defmodule AshAuthentication.Strategy.Password.SignInWithTokenPreparation do
 
     opts =
       context
-      |> GuestActor.internal_opts()
+      |> Ash.Context.to_opts()
       |> Keyword.put(:store_all_tokens?, store_all_tokens?)
 
     case TokenResource.revoke(token_resource, token, opts) do
@@ -127,7 +126,7 @@ defmodule AshAuthentication.Strategy.Password.SignInWithTokenPreparation do
         |> Map.take(["tenant"])
         |> Map.merge(extra_claims)
 
-      case Jwt.token_for_user(user, claims, GuestActor.internal_opts(context)) do
+      case Jwt.token_for_user(user, claims, Ash.Context.to_opts(context)) do
         {:ok, token, _claims} ->
           {:ok, [Resource.put_metadata(user, :token, token)]}
 

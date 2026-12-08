@@ -17,7 +17,7 @@ defmodule AshAuthentication.Strategy.OAuth2.IdentityChange do
 
   use Ash.Resource.Change
   alias Ash.{Changeset, Error.Framework.AssumptionFailed, Resource.Change}
-  alias AshAuthentication.{GuestActor, Info, Strategy.OAuth2, UserIdentity}
+  alias AshAuthentication.{Info, Strategy.OAuth2, UserIdentity}
   import AshAuthentication.Utils, only: [is_falsy: 1]
 
   @doc false
@@ -48,7 +48,7 @@ defmodule AshAuthentication.Strategy.OAuth2.IdentityChange do
            OAuth2.connection_id_from_context(changeset.context)
          ) do
       {:ok, strategy} ->
-        opts = [tenant: context.tenant, actor: GuestActor.internal_opts(context)[:actor]]
+        opts = [tenant: context.tenant, actor: context.actor]
 
         changeset
         |> Changeset.before_action(&OAuth2.UserResolver.resolve(&1, strategy, opts))

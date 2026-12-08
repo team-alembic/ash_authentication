@@ -9,7 +9,7 @@ defmodule AshAuthentication.Strategy.MagicLink.SignInPreparation do
 
   use Ash.Resource.Preparation
   alias Ash.{Query, Resource, Resource.Preparation}
-  alias AshAuthentication.{Errors, GuestActor, Info, Jwt, TokenResource}
+  alias AshAuthentication.{Errors, Info, Jwt, TokenResource}
   require Ash.Query
   require Logger
   import Ash.Expr
@@ -26,7 +26,7 @@ defmodule AshAuthentication.Strategy.MagicLink.SignInPreparation do
     with {:ok, strategy} <- Info.strategy_for_action(query.resource, query.action.name),
          token when is_binary(token) <- Query.get_argument(query, strategy.token_param_name),
          {:ok, %{"act" => token_action, "sub" => subject} = claims, _} <-
-           Jwt.verify(token, query.resource, GuestActor.internal_opts(context)),
+           Jwt.verify(token, query.resource, Ash.Context.to_opts(context)),
          ^token_action <- to_string(strategy.sign_in_action_name),
          %URI{path: ^subject_name, query: primary_key} <- URI.parse(subject) do
       prepare_valid_token_query(query, strategy, claims, primary_key, token, context)
@@ -80,7 +80,7 @@ defmodule AshAuthentication.Strategy.MagicLink.SignInPreparation do
 
       opts =
         context
-        |> GuestActor.internal_opts()
+        |> Ash.Context.to_opts()
         |> Keyword.put(:store_all_tokens?, store_all_tokens?)
 
       TokenResource.revoke(token_resource, token, opts)
@@ -100,7 +100,7 @@ defmodule AshAuthentication.Strategy.MagicLink.SignInPreparation do
 
     all_extra_claims = Map.merge(strategy_extra_claims, query_extra_claims)
 
-    case Jwt.token_for_user(record, all_extra_claims, GuestActor.internal_opts(context)) do
+    case Jwt.token_for_user(record, all_extra_claims, Ash.Context.to_opts(context)) do
       {:ok, token, _claims} -> {:ok, [Resource.put_metadata(record, :token, token)]}
       {:error, error} -> {:error, error}
     end

@@ -280,7 +280,7 @@ defmodule AshAuthentication.Strategy.OAuth2.PlugTest do
   end
 
   describe "callback/2 with a guest actor" do
-    test "registers or signs in as it, but not the calls inside" do
+    test "registers or signs in as it, and so do the calls inside" do
       ActorRecorder.attach()
       {:ok, strategy} = Info.strategy(Example.User, :oauth2)
       strategy = %{strategy | assent_strategy: SucceedingAssentStrategy}
@@ -302,11 +302,11 @@ defmodule AshAuthentication.Strategy.OAuth2.PlugTest do
           else: strategy.sign_in_action_name
 
       runs = ActorRecorder.runs()
-      assert ActorRecorder.ran_as(runs, guest) == [{Example.User, action}]
-
-      internal = ActorRecorder.ran_as(runs, nil)
-      assert {Example.UserIdentity, :upsert} in internal
-      assert {Example.Token, :store_token} in internal
+      ran_as_guest = ActorRecorder.ran_as(runs, guest)
+      assert {Example.User, action} in ran_as_guest
+      assert {Example.UserIdentity, :upsert} in ran_as_guest
+      assert {Example.Token, :store_token} in ran_as_guest
+      assert ActorRecorder.ran_as(runs, nil) == []
     end
   end
 end

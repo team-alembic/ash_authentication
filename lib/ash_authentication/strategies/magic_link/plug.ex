@@ -9,7 +9,7 @@ defmodule AshAuthentication.Strategy.MagicLink.Plug do
   Handles requests and sign-ins.
   """
 
-  alias AshAuthentication.{GuestActor, Info, Strategy, Strategy.MagicLink}
+  alias AshAuthentication.{Info, Strategy, Strategy.MagicLink}
   alias Plug.Conn
   import Ash.PlugHelpers, only: [get_actor: 1, get_tenant: 1, get_context: 1]
 
@@ -92,8 +92,11 @@ defmodule AshAuthentication.Strategy.MagicLink.Plug do
   end
 
   defp opts(conn) do
-    [actor: get_actor(conn), tenant: get_tenant(conn), context: get_context(conn) || %{}]
+    [
+      actor: get_actor(conn) || get_guest_actor(conn),
+      tenant: get_tenant(conn),
+      context: get_context(conn) || %{}
+    ]
     |> Enum.reject(&is_nil(elem(&1, 1)))
-    |> GuestActor.action_opts(get_guest_actor(conn))
   end
 end
