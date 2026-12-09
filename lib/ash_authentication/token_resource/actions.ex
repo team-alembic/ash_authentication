@@ -130,6 +130,32 @@ defmodule AshAuthentication.TokenResource.Actions do
   """
   @spec jti_revoked?(Resource.t(), String.t(), keyword) :: boolean
   def jti_revoked?(resource, jti, opts \\ []) do
+    case jti_revocation_status(resource, jti, opts) do
+      {:ok, value} ->
+        value
+
+      {:error, error} ->
+        Logger.error("""
+        Error while checking if token is revoked.
+        We must assume that it is revoked for security purposes.
+
+        #{Exception.format(:error, error)}
+        """)
+
+        true
+    end
+  end
+
+  @doc false
+  # Runs the `is_revoked` action without collapsing a failure into "revoked".
+  #
+  # `jti_revoked?/3` must answer `true` when the check fails, since a token that
+  # cannot be checked must be refused. Callers that also need to know *why* a
+  # token was refused (for example, to decide whether to discard it) use this
+  # instead, and must still refuse the token on `{:error, _}`.
+  @spec jti_revocation_status(Resource.t(), String.t(), keyword) ::
+          {:ok, boolean} | {:error, any}
+  def jti_revocation_status(resource, jti, opts \\ []) do
     with :ok <- assert_resource_has_extension(resource, TokenResource),
          {:ok, domain} <- Info.token_domain(resource),
          {:ok, is_revoked_action_name} <- Info.token_revocation_is_revoked_action_name(resource) do
@@ -152,20 +178,12 @@ defmodule AshAuthentication.TokenResource.Actions do
         }
       })
       |> Ash.run_action()
-      |> case do
-        {:ok, value} ->
-          value
+    else
+      {:error, error} ->
+        {:error, error}
 
-        {:error, error} ->
-          Logger.error("""
-          Error while checking if token is revoked.
-          We must assume that it is revoked for security purposes.
-
-          #{Exception.format(:error, error)}
-          """)
-
-          true
-      end
+      :error ->
+        {:error, "Unable to read the token revocation configuration of `#{inspect(resource)}`"}
     end
   end
 

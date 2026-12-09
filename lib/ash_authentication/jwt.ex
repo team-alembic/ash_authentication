@@ -265,20 +265,31 @@ defmodule AshAuthentication.Jwt do
   """
   @spec verify(token, Resource.t() | atom | [Resource.t()], opts :: Keyword.t(), context :: map()) ::
           {:ok, claims, Resource.t()} | :error
-  def verify(token, otp_app_or_resources, opts \\ [], context \\ %{})
-
-  def verify(token, resources, opts, context) when is_list(resources) do
-    with {:ok, resource} <- token_to_listed_resource(token, resources) do
+  def verify(token, otp_app_or_resources, opts \\ [], context \\ %{}) do
+    with {:ok, resource} <- resource_for_token(token, otp_app_or_resources) do
       verify_for_resource(token, resource, opts, context)
     end
   end
 
-  def verify(token, otp_app_or_resource, opts, context) do
-    if function_exported?(otp_app_or_resource, :spark_is, 0) &&
-         otp_app_or_resource.spark_is() == Resource do
-      verify_for_resource(token, otp_app_or_resource, opts, context)
-    else
-      verify(token, AshAuthentication.authenticated_resources(otp_app_or_resource), opts, context)
+  @doc false
+  # Like `verify/4`, except that a token whose revocation status could not be
+  # checked (for example, because the data layer failed) comes back as
+  # `{:error, error}` rather than `:error`.
+  #
+  # Both must be refused. The difference only tells the caller whether the token
+  # is known to be invalid (`:error`), and so can be discarded, or whether its
+  # validity is unknown (`{:error, error}`), and so must be kept.
+  @spec verify_reporting_check_errors(
+          token,
+          Resource.t() | atom | [Resource.t()],
+          opts :: Keyword.t(),
+          context :: map()
+        ) :: {:ok, claims, Resource.t()} | :error | {:error, any}
+  def verify_reporting_check_errors(token, otp_app_or_resources, opts \\ [], context \\ %{}) do
+    with {:ok, resource} <- resource_for_token(token, otp_app_or_resources),
+         {:ok, claims} <- verify_signature_and_claims(token, resource, opts, context),
+         :ok <- check_revocation(claims, resource, opts) do
+      {:ok, claims, resource}
     end
   end
 
@@ -322,6 +333,45 @@ defmodule AshAuthentication.Jwt do
       {:ok, normalize_null(claims), resource}
     else
       _ -> :error
+    end
+  end
+
+  # Joken claim validators can only answer `true` or `false`, so the `jti` claim
+  # is validated outside Joken here, by `check_revocation/3`.
+  defp verify_signature_and_claims(token, resource, opts, context) do
+    with signer <- Config.token_signer(resource, [], context),
+         {:ok, claims} <- Joken.verify(token, signer),
+         defaults <-
+           resource
+           |> Config.default_claims(opts)
+           |> Map.update!("jti", &%{&1 | validate: nil}),
+         {:ok, claims} <- Joken.validate(defaults, claims, resource) do
+      {:ok, normalize_null(claims)}
+    else
+      _ -> :error
+    end
+  end
+
+  # Mirrors `Config.validate_jti/4`, which Joken only calls for a token that has
+  # a `jti` claim.
+  defp check_revocation(%{"jti" => jti}, resource, opts) do
+    with {:ok, token_resource} <- Info.authentication_tokens_token_resource(resource),
+         {:ok, revoked?} <- TokenResource.Actions.jti_revocation_status(token_resource, jti, opts) do
+      if revoked?, do: :error, else: :ok
+    end
+  end
+
+  defp check_revocation(_claims, _resource, _opts), do: :ok
+
+  defp resource_for_token(token, resources) when is_list(resources),
+    do: token_to_listed_resource(token, resources)
+
+  defp resource_for_token(token, otp_app_or_resource) do
+    if function_exported?(otp_app_or_resource, :spark_is, 0) &&
+         otp_app_or_resource.spark_is() == Resource do
+      {:ok, otp_app_or_resource}
+    else
+      token_to_resource(token, otp_app_or_resource)
     end
   end
 

@@ -26,6 +26,8 @@ defmodule AshAuthentication.Plug.Helpers do
   alias AshAuthentication.{Info, Jwt, Strategy.RememberMe.Plug.Helpers, TokenResource}
   alias Plug.Conn
 
+  require Logger
+
   @doc """
   Store the user in the connections' session.
 
@@ -176,13 +178,19 @@ defmodule AshAuthentication.Plug.Helpers do
   end
 
   @doc false
+  # Returns `:invalid` when the session is known not to authenticate anyone (no
+  # subject, a token which fails to verify or has been revoked, a token record
+  # or subject which does not exist), and `{:error, error}` when that could not
+  # be determined, for example because the data layer failed. Neither
+  # authenticates the request, but only `:invalid` justifies discarding the
+  # session.
   @spec authenticate_resource_from_session(
           Resource.t(),
           map(),
           atom() | [Resource.t()],
           keyword()
         ) ::
-          {:ok, Resource.Record.t()} | :error
+          {:ok, Resource.Record.t()} | :invalid | {:error, any}
   def authenticate_resource_from_session(resource, session, otp_app_or_resources, opts) do
     options = Info.authentication_options(resource)
 
@@ -194,31 +202,70 @@ defmodule AshAuthentication.Plug.Helpers do
     if require_token? do
       token_resource = Info.authentication_tokens_token_resource!(resource)
 
-      with token when is_binary(token) <- Map.get(session, session_key),
-           {:ok, %{"sub" => subject, "jti" => jti} = claims, _}
-           when not is_map_key(claims, "act") <- Jwt.verify(token, otp_app_or_resources, opts),
-           {:ok, [token_record]} <-
-             TokenResource.Actions.get_token(
-               token_resource,
-               %{"jti" => jti, "purpose" => "user"},
-               opts
-             ),
-           {:ok, user} <-
-             AshAuthentication.subject_to_user(subject, resource, opts) do
+      with {:ok, token} <- fetch_session_value(session, session_key),
+           {:ok, subject, jti} <- verify_session_token(token, otp_app_or_resources, opts),
+           {:ok, token_record} <- fetch_session_token_record(token_resource, jti, opts),
+           {:ok, user} <- session_subject_to_user(subject, resource, opts) do
         {:ok, maybe_add_token_claims(user, token_record)}
-      else
-        _ -> :error
       end
     else
-      with subject when is_binary(subject) <- Map.get(session, session_key),
+      with {:ok, subject} <- fetch_session_value(session, session_key),
            {:ok, jti, subject} <- split_identifier(subject, resource),
-           :ok <- validate_session_jti(resource, jti, opts),
-           {:ok, user} <-
-             AshAuthentication.subject_to_user(subject, resource, opts) do
-        {:ok, user}
-      else
-        _ -> :error
+           :ok <- validate_session_jti(resource, jti, opts) do
+        session_subject_to_user(subject, resource, opts)
       end
+    end
+  end
+
+  defp fetch_session_value(session, session_key) do
+    case Map.get(session, session_key) do
+      value when is_binary(value) -> {:ok, value}
+      _ -> :invalid
+    end
+  end
+
+  defp verify_session_token(token, otp_app_or_resources, opts) do
+    case Jwt.verify_reporting_check_errors(token, otp_app_or_resources, opts) do
+      {:ok, %{"sub" => subject, "jti" => jti} = claims, _} when not is_map_key(claims, "act") ->
+        {:ok, subject, jti}
+
+      {:error, error} ->
+        {:error, error}
+
+      _ ->
+        :invalid
+    end
+  end
+
+  defp fetch_session_token_record(token_resource, jti, opts) do
+    case TokenResource.Actions.get_token(
+           token_resource,
+           %{"jti" => jti, "purpose" => "user"},
+           opts
+         ) do
+      {:ok, [token_record]} -> {:ok, token_record}
+      {:ok, _} -> :invalid
+      {:error, error} -> {:error, error}
+    end
+  end
+
+  defp session_subject_to_user(subject, resource, opts) do
+    case AshAuthentication.subject_to_user(subject, resource, opts) do
+      {:ok, user} ->
+        {:ok, user}
+
+      {:error, error} ->
+        if not_found?(error), do: :invalid, else: {:error, error}
+    end
+  end
+
+  defp not_found?(error) do
+    case Ash.Error.to_error_class(error) do
+      %Ash.Error.Invalid{errors: [_ | _] = errors} ->
+        Enum.all?(errors, &is_struct(&1, Ash.Error.Query.NotFound))
+
+      _ ->
+        false
     end
   end
 
@@ -268,19 +315,36 @@ defmodule AshAuthentication.Plug.Helpers do
     Conn.assign(conn, current_subject_name, user)
   end
 
-  defp handle_session_auth_result(conn, :error, resource, options, session, opts) do
+  defp handle_session_auth_result(conn, result, resource, options, session, opts) do
     current_subject_name = current_subject_name(options.subject_name)
     session_key = subject_session_key(resource, options.subject_name)
 
     conn = Conn.assign(conn, current_subject_name, nil)
 
-    if tenant_required?(resource, opts) do
-      # The lookup was rejected before it could reach the data layer because this
-      # request has no tenant, so we know nothing about whether the session is
-      # valid and must leave it alone rather than signing the user out.
-      conn
-    else
-      delete_session_key(conn, session, session_key)
+    cond do
+      tenant_required?(resource, opts) ->
+        # The lookup was rejected before it could reach the data layer because this
+        # request has no tenant, so we know nothing about whether the session is
+        # valid and must leave it alone rather than signing the user out.
+        conn
+
+      result == :invalid ->
+        delete_session_key(conn, session, session_key)
+
+      true ->
+        # The session could not be checked, so this request is not authenticated,
+        # but nothing says the session is invalid: discarding it would sign the
+        # user out for good over a passing failure, such as a database outage.
+        {:error, error} = result
+
+        Logger.error("""
+        Unable to authenticate #{inspect(resource)} from the session, so this request is not authenticated.
+        The session has been kept, since it may still be valid.
+
+        #{Exception.format(:error, error)}
+        """)
+
+        conn
     end
   end
 
@@ -347,7 +411,7 @@ defmodule AshAuthentication.Plug.Helpers do
         # Restore authentication metadata from the session onto the user
         restore_metadata_from_session(user, subject_name, session)
 
-      :error ->
+      _ ->
         nil
     end
   end
@@ -689,7 +753,7 @@ defmodule AshAuthentication.Plug.Helpers do
     if Info.authentication_session_identifier!(resource) == :jti do
       case String.split(subject, ":", parts: 2) do
         [jti, subject] -> {:ok, jti, subject}
-        _ -> :error
+        _ -> :invalid
       end
     else
       {:ok, nil, subject}
@@ -702,10 +766,9 @@ defmodule AshAuthentication.Plug.Helpers do
   defp validate_session_jti(resource, jti, opts) do
     token_resource = Info.authentication_tokens_token_resource!(resource)
 
-    if TokenResource.Actions.jti_revoked?(token_resource, jti, opts) do
-      :error
-    else
-      :ok
+    case TokenResource.Actions.jti_revocation_status(token_resource, jti, opts) do
+      {:ok, revoked?} -> if revoked?, do: :invalid, else: :ok
+      {:error, error} -> {:error, error}
     end
   end
 end
