@@ -203,6 +203,7 @@ defmodule AshAuthentication.Plug.HelpersTest do
         |> Helpers.retrieve_from_session(:ash_authentication)
 
       refute conn.assigns.current_user_with_token_required
+      refute Map.has_key?(Conn.get_session(conn), "user_with_token_required_token")
     end
 
     test "when the token is for another purpose it can't be used for sign in", %{conn: conn} do

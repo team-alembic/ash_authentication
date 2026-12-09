@@ -33,7 +33,7 @@ defmodule AshAuthentication.AddOns.LogOutEverywhereTest do
       for {jti, session} <- sessions do
         assert_receive {:token_notification, %{data: %{jti: ^jti, purpose: "revocation"}}}
         assert TokenResource.jti_revoked?(Example.Token, jti)
-        assert :error = authenticate_session(session)
+        assert :invalid = authenticate_session(session)
       end
 
       refute TokenResource.jti_revoked?(Example.Token, other_jti)
