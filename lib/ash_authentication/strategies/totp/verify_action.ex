@@ -11,6 +11,7 @@ defmodule AshAuthentication.Strategy.Totp.VerifyAction do
   """
   use Ash.Resource.Actions.Implementation
   alias Ash.ActionInput
+  alias AshAuthentication.AddOn.AuditLog.Auditor
   alias AshAuthentication.Info
   alias AshAuthentication.Strategy.Totp.Helpers
 
@@ -30,10 +31,19 @@ defmodule AshAuthentication.Strategy.Totp.VerifyAction do
            Ash.load(user, [strategy.read_secret_from, strategy.last_totp_at_field], load_opts) do
       secret = Map.get(user, strategy.read_secret_from)
       last_totp_at = Helpers.datetime_to_unix(Map.get(user, strategy.last_totp_at_field))
-      {:ok, Helpers.valid_totp?(secret, totp_code, strategy, since: last_totp_at)}
+      {:ok, audit(input, Helpers.valid_totp?(secret, totp_code, strategy, since: last_totp_at))}
     else
-      {:error, :invalid_format} -> {:ok, false}
+      {:error, :invalid_format} -> {:ok, audit(input, false)}
       other -> other
     end
   end
+
+  # A wrong code is a result, not an error, which the audit log would record
+  # as a success.
+  defp audit(input, false) do
+    Auditor.record_status_override(input, :failure)
+    false
+  end
+
+  defp audit(_input, true), do: true
 end

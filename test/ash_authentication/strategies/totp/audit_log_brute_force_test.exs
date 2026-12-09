@@ -45,8 +45,18 @@ defmodule AshAuthentication.Strategy.Totp.AuditLogBruteForceTest do
       # Setup TOTP for the user
       {:ok, user_with_secret} = Strategy.action(strategy, :setup, %{user: user}, [])
 
-      # Create 5 failed attempts (at the default threshold)
-      create_failed_totp_attempts(user_with_secret, 5)
+      # Fail 5 times with a wrong code (the default threshold)
+      for _ <- 1..5 do
+        assert {:error, _} =
+                 Strategy.action(
+                   strategy,
+                   :sign_in,
+                   %{strategy.identity_field => user_with_secret.email, "code" => "000000"},
+                   []
+                 )
+      end
+
+      Batcher.flush()
 
       # Generate a valid code
       code = NimbleTOTP.verification_code(user_with_secret.totp_secret)
@@ -61,6 +71,15 @@ defmodule AshAuthentication.Strategy.Totp.AuditLogBruteForceTest do
                )
 
       assert Exception.message(error) =~ "Authentication failed"
+
+      # The refused attempt counts against the user as well
+      Batcher.flush()
+      subject = AshAuthentication.user_to_subject(user)
+
+      assert [%{status: :failure, subject: ^subject} | _] =
+               Example.AuditLog
+               |> Ash.read!(authorize?: false)
+               |> Enum.sort_by(& &1.logged_at, {:desc, DateTime})
     end
 
     test "allows request after window expires" do
@@ -155,8 +174,13 @@ defmodule AshAuthentication.Strategy.Totp.AuditLogBruteForceTest do
       # Setup TOTP for the user
       {:ok, user_with_secret} = Strategy.action(strategy, :setup, %{user: user}, [])
 
-      # Create 5 failed attempts
-      create_failed_totp_attempts(user_with_secret, 5)
+      # Fail 5 times with a wrong code
+      for _ <- 1..5 do
+        assert {:ok, false} =
+                 Strategy.action(strategy, :verify, %{user: user_with_secret, code: "000000"}, [])
+      end
+
+      Batcher.flush()
 
       # Generate a valid code
       code = NimbleTOTP.verification_code(user_with_secret.totp_secret)
@@ -166,6 +190,41 @@ defmodule AshAuthentication.Strategy.Totp.AuditLogBruteForceTest do
                Strategy.action(strategy, :verify, %{user: user_with_secret, code: code}, [])
 
       assert Exception.message(error) =~ "Authentication failed"
+    end
+
+    test "confirm_setup action is also protected by brute force" do
+      user = build_user_with_totp_confirm_setup()
+      {:ok, strategy} = Info.strategy(Example.UserWithTotpConfirmSetup, :totp)
+
+      {:ok, pending} = Strategy.action(strategy, :setup, %{user: user}, [])
+      setup_token = pending.__metadata__.setup_token
+
+      # Fail 5 times with a wrong code
+      for _ <- 1..5 do
+        assert {:error, _} =
+                 Strategy.action(
+                   strategy,
+                   :confirm_setup,
+                   %{user: user, setup_token: setup_token, code: "000000"},
+                   []
+                 )
+      end
+
+      Batcher.flush()
+
+      # Generate a valid code
+      %URI{query: query} = URI.parse(pending.__metadata__.totp_url)
+      %{"secret" => encoded_secret} = URI.decode_query(query)
+      code = encoded_secret |> Base.decode32!(padding: false) |> NimbleTOTP.verification_code()
+
+      # Confirm setup should be blocked
+      assert {:error, _} =
+               Strategy.action(
+                 strategy,
+                 :confirm_setup,
+                 %{user: user, setup_token: setup_token, code: code},
+                 []
+               )
     end
   end
 

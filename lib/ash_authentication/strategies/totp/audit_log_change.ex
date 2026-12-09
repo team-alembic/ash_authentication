@@ -24,7 +24,7 @@ defmodule AshAuthentication.Strategy.Totp.AuditLogChange do
   use Ash.Resource.Change
 
   alias Ash.Changeset
-  alias AshAuthentication.{Errors.AuthenticationFailed, Info}
+  alias AshAuthentication.{AddOn.AuditLog.Auditor, Errors.AuthenticationFailed, Info}
   alias AshAuthentication.Strategy.Totp.{AuditLogHelpers, Helpers}
 
   @impl true
@@ -41,7 +41,12 @@ defmodule AshAuthentication.Strategy.Totp.AuditLogChange do
     end
   end
 
+  # The attempt is recorded against the user before the check, so that the
+  # audit log entry of a failed or refused attempt carries the subject that
+  # `check_rate_limit/4` counts by.
   defp apply_rate_limit(changeset, user, strategy, audit_log, opts) do
+    Auditor.record_subject(changeset, user)
+
     case check_rate_limit(user, strategy, audit_log, opts) do
       :ok -> changeset
       {:error, error} -> Changeset.add_error(changeset, error)

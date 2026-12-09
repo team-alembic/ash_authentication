@@ -410,7 +410,7 @@ retention limits and deletion processes you would apply to raw addresses.
 Each audit log entry contains:
 
 - `id` - Unique identifier for the log entry
-- `subject` - The authenticated user's subject string (if available)
+- `subject` - The subject string of the user who was authenticated, or whom a failed TOTP, OTP or recovery code attempt was made against (if known)
 - `strategy` - The authentication strategy used (`:password`, `:github`, etc.)
 - `audit_log` - The name of the audit log add-on instance
 - `logged_at` - When the event occurred

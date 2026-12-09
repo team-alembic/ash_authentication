@@ -309,4 +309,41 @@ defmodule AshAuthentication.Strategy.OAuth2.PlugTest do
       assert ActorRecorder.ran_as(runs, nil) == []
     end
   end
+
+  describe "redirect_uri" do
+    setup do
+      {:ok, strategy} = Info.strategy(Example.User, :oauth2)
+      {:ok, strategy: %{strategy | assent_strategy: ConfigCapturingAssentStrategy}}
+    end
+
+    test "the callback path is appended to a base URI", %{strategy: strategy} do
+      assert redirect_uri_for(strategy, "https://example.com/auth") ==
+               "https://example.com/auth/user/oauth2/callback"
+    end
+
+    test "a full callback URI is sent unchanged", %{strategy: strategy} do
+      assert redirect_uri_for(strategy, "https://example.com/auth/user/oauth2/callback") ==
+               "https://example.com/auth/user/oauth2/callback"
+    end
+
+    test "a full callback URI with a trailing slash is sent unchanged", %{strategy: strategy} do
+      assert redirect_uri_for(strategy, "https://example.com/auth/user/oauth2/callback/") ==
+               "https://example.com/auth/user/oauth2/callback/"
+    end
+  end
+
+  defp redirect_uri_for(strategy, redirect_uri) do
+    strategy = %{
+      strategy
+      | redirect_uri: {AshAuthentication.SecretFunction, fun: fn _, _ -> {:ok, redirect_uri} end}
+    }
+
+    :get
+    |> conn("/", %{})
+    |> SessionPipeline.call([])
+    |> Plug.request(strategy)
+
+    assert_received {:config, config}
+    config[:redirect_uri]
+  end
 end

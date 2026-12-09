@@ -20,7 +20,7 @@ defmodule AshAuthentication.AddOn.AuditLog.BruteForcePreparation do
   use Ash.Resource.Preparation
 
   alias Ash.ActionInput
-  alias AshAuthentication.AddOn.AuditLog.BruteForceHelpers
+  alias AshAuthentication.AddOn.AuditLog.{Auditor, BruteForceHelpers}
   alias AshAuthentication.Errors.AuthenticationFailed
   alias AshAuthentication.Info
 
@@ -63,9 +63,14 @@ defmodule AshAuthentication.AddOn.AuditLog.BruteForcePreparation do
     end
   end
 
-  defp check_rate_limit_after_action(_query, results, strategy, audit_log, opts) do
+  # The attempt is recorded against the user before the check, so that the
+  # audit log entry of a failed or refused attempt carries the subject that
+  # `check_rate_limit/4` counts by.
+  defp check_rate_limit_after_action(query, results, strategy, audit_log, opts) do
     case results do
       [user] when is_struct(user) ->
+        Auditor.record_subject(query, user)
+
         case check_rate_limit(user, strategy, audit_log, opts) do
           :ok -> {:ok, results}
           {:error, _} = error -> error
@@ -76,10 +81,18 @@ defmodule AshAuthentication.AddOn.AuditLog.BruteForcePreparation do
     end
   end
 
+  # A refused action does not run and is not logged, so the attempt is only
+  # recorded against the user once the action is about to run.
   defp check_rate_limit_for_input(input, user, strategy, audit_log, opts) do
     case check_rate_limit(user, strategy, audit_log, opts) do
-      :ok -> input
-      {:error, error} -> ActionInput.add_error(input, error)
+      :ok ->
+        ActionInput.before_action(input, fn input ->
+          Auditor.record_subject(input, user)
+          input
+        end)
+
+      {:error, error} ->
+        ActionInput.add_error(input, error)
     end
   end
 

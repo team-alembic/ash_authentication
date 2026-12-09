@@ -25,7 +25,12 @@ defmodule Example.UserWithOauth2Email do
   end
 
   actions do
-    defaults [:read]
+    # The primary read requires pagination, so `Ash.read` returns a page rather
+    # than a list. The resolver has to find accounts through it all the same.
+    read :read do
+      primary? true
+      pagination offset?: true, default_limit: 50
+    end
 
     create :register_with_github do
       argument :user_info, :map, allow_nil?: false

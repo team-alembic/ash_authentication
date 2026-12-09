@@ -21,6 +21,7 @@ defmodule AshAuthentication.Strategy.Otp.SignInPreparation do
   alias Ash.{Query, Resource, Resource.Preparation}
 
   alias AshAuthentication.{
+    AddOn.AuditLog.Auditor,
     Errors.AuthenticationFailed,
     Errors.InvalidToken,
     Info,
@@ -50,7 +51,11 @@ defmodule AshAuthentication.Strategy.Otp.SignInPreparation do
     end
   end
 
-  defp after_action(_query, [user], strategy, otp_code, context) do
+  defp after_action(query, [user], strategy, otp_code, context) do
+    # A wrong code fails the action, which then returns no user for the audit
+    # log to take a subject from.
+    Auditor.record_subject(query, user)
+
     context_opts = Ash.Context.to_opts(context)
     subject = AshAuthentication.user_to_subject(user)
     normalized_otp = Otp.normalize_otp(strategy, otp_code)

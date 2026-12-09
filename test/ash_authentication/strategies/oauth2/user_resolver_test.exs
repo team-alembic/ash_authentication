@@ -42,6 +42,27 @@ defmodule AshAuthentication.Strategy.OAuth2.UserResolverTest do
     |> Ash.read_one!()
   end
 
+  # Registers `sub` to its own account, then deletes that account the way an
+  # `on_delete: :nilify` reference would, leaving the identity row behind.
+  defp register_then_delete_user(sub) do
+    assert {:ok, former} =
+             register(:github, %{
+               "sub" => sub,
+               "email" => "former-#{Ecto.UUID.generate()}@example.com",
+               "email_verified" => true
+             })
+
+    {:ok, strategy} = Info.strategy(Example.UserWithOauth2Email, :github)
+    {:ok, identity} = UserResolver.fetch_identity(strategy, sub)
+    Ash.Seed.update!(identity, %{user_id: nil})
+
+    Example.Repo.query!("DELETE FROM user_with_oauth2_email WHERE id = $1", [
+      Ecto.UUID.dump!(former.id)
+    ])
+
+    strategy
+  end
+
   defp register(strategy_name, user_info) do
     {:ok, strategy} = Info.strategy(Example.UserWithOauth2Email, strategy_name)
 
@@ -224,6 +245,102 @@ defmodule AshAuthentication.Strategy.OAuth2.UserResolverTest do
                })
 
       assert returning.id == registered.id
+    end
+  end
+
+  describe "an identity whose user can no longer be read" do
+    test "it refuses the sign-in and leaves an account with the same email untouched" do
+      sub = "github:#{Ecto.UUID.generate()}"
+      strategy = register_then_delete_user(sub)
+      account = seed_account(%{email: "person@example.com"})
+
+      assert {:error, %AuthenticationFailed{} = error} =
+               register(:github, %{
+                 "sub" => sub,
+                 "email" => "person@example.com",
+                 "email_verified" => false
+               })
+
+      assert rejection_message(error) =~ ~r/cannot be read/i
+
+      assert to_string(reload(account).email) == "person@example.com"
+      refute UserResolver.has_identity_for_strategy?(strategy, account)
+      assert {:ok, %{user_id: nil}} = UserResolver.fetch_identity(strategy, sub)
+    end
+
+    test "it does not register an account the identity cannot be linked to" do
+      sub = "github:#{Ecto.UUID.generate()}"
+      strategy = register_then_delete_user(sub)
+
+      assert {:error, %AuthenticationFailed{}} =
+               register(:github, %{
+                 "sub" => sub,
+                 "email" => "newcomer@example.com",
+                 "email_verified" => true
+               })
+
+      refute Example.UserWithOauth2Email
+             |> Ash.Query.filter(email == "newcomer@example.com")
+             |> Ash.Query.set_context(%{private: %{ash_authentication?: true}})
+             |> Ash.read_one!()
+
+      assert {:ok, %{user_id: nil}} = UserResolver.fetch_identity(strategy, sub)
+    end
+  end
+
+  describe "a user resource whose primary read requires pagination" do
+    setup do
+      # The premise of these tests: a plain read of the user resource returns a
+      # page, not a list.
+      assert {:ok, %Ash.Page.Offset{}} =
+               Example.UserWithOauth2Email
+               |> Ash.Query.set_context(%{private: %{ash_authentication?: true}})
+               |> Ash.read()
+
+      :ok
+    end
+
+    test "it refuses a new `sub` that presents an existing account's unverified email" do
+      account = seed_account(%{email: "person@example.com"})
+      sub = "github:#{Ecto.UUID.generate()}"
+
+      assert {:error, %AuthenticationFailed{} = error} =
+               register(:github, %{
+                 "sub" => sub,
+                 "email" => "person@example.com",
+                 "email_verified" => false
+               })
+
+      assert rejection_message(error) =~ ~r/could not be verified/i
+
+      assert {:ok, strategy} = Info.strategy(Example.UserWithOauth2Email, :github)
+      refute UserResolver.has_identity_for_strategy?(strategy, account)
+      assert :error = UserResolver.fetch_identity(strategy, sub)
+    end
+
+    test "it keeps a known `sub` on its own account when it presents another account's email" do
+      account = seed_account(%{email: "person@example.com"})
+      sub = "github:#{Ecto.UUID.generate()}"
+
+      assert {:ok, registered} =
+               register(:github, %{
+                 "sub" => sub,
+                 "email" => "returning@example.com",
+                 "email_verified" => true
+               })
+
+      assert {:ok, returning} =
+               register(:github, %{
+                 "sub" => sub,
+                 "email" => "person@example.com",
+                 "email_verified" => false
+               })
+
+      assert returning.id == registered.id
+      assert to_string(returning.email) == "returning@example.com"
+
+      assert {:ok, strategy} = Info.strategy(Example.UserWithOauth2Email, :github)
+      refute UserResolver.has_identity_for_strategy?(strategy, account)
     end
   end
 end

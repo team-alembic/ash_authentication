@@ -15,7 +15,9 @@ defmodule AshAuthentication.Strategy.OAuth2.UserResolver do
     1. If an identity already exists for this `(strategy, sub)`, the sign-in
        belongs to that user. The changeset's upsert keys are rewritten to that
        user's values so the upsert resolves to them (and the provider cannot
-       change a user's email).
+       change a user's email). If that user can no longer be read (deleted,
+       archived or filtered out), the sign-in is rejected: the identity is never
+       re-pointed, so it cannot be linked to any other account.
 
     2. Otherwise (a `sub` not seen before):
        * If no local account matches the register action's `upsert_identity` -
@@ -148,8 +150,11 @@ defmodule AshAuthentication.Strategy.OAuth2.UserResolver do
         end)
 
       :error ->
-        # Orphaned identity (user no longer exists) - fall back to the upsert.
-        changeset
+        # The identity's user can no longer be read (deleted, archived or
+        # filtered out). The identity is never re-pointed to another user, so
+        # the upsert cannot link this sign-in to any account - refuse it rather
+        # than fall back to matching an account by the upsert identity.
+        reject(changeset, strategy, "Identity is linked to a user that cannot be read")
     end
   end
 
@@ -282,10 +287,17 @@ defmodule AshAuthentication.Strategy.OAuth2.UserResolver do
   defp maybe_set_tenant(query, nil), do: query
   defp maybe_set_tenant(query, tenant), do: Ash.Query.set_tenant(query, tenant)
 
+  # `Ash.read_one/2` skips pagination. `Ash.read/2` returns a page when the
+  # primary read requires pagination, and a page must not be taken to mean that
+  # no record matched.
   defp read_one(query, domain, opts) do
-    case Ash.read(query, domain: domain, actor: opts[:actor]) do
-      {:ok, [record | _]} -> {:ok, record}
-      _ -> :error
+    query
+    |> Ash.Query.limit(1)
+    |> Ash.read_one(domain: domain, actor: opts[:actor])
+    |> case do
+      {:ok, nil} -> :error
+      {:ok, record} -> {:ok, record}
+      {:error, _error} -> :error
     end
   end
 

@@ -19,7 +19,7 @@ defmodule AshAuthentication.Strategy.Totp.SignInPreparation do
   use Ash.Resource.Preparation
   require Ash.Expr
   alias Ash.{Changeset, Query, Resource}
-  alias AshAuthentication.{Errors.AuthenticationFailed, Info, Jwt}
+  alias AshAuthentication.{AddOn.AuditLog.Auditor, Errors.AuthenticationFailed, Info, Jwt}
   alias AshAuthentication.Strategy.Totp.Helpers
 
   @doc false
@@ -53,7 +53,11 @@ defmodule AshAuthentication.Strategy.Totp.SignInPreparation do
     end
   end
 
+  # A wrong code fails the action, which then returns no user for the audit log
+  # to take a subject from.
   defp verify_and_authenticate(record, totp_code, query, strategy, context) do
+    Auditor.record_subject(query, record)
+
     with :ok <- Helpers.validate_totp_code(totp_code),
          :ok <- verify_totp_code(record, totp_code, strategy) do
       complete_authentication(record, query, strategy, context)

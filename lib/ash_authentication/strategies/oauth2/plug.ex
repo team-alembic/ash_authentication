@@ -378,7 +378,7 @@ defmodule AshAuthentication.Strategy.OAuth2.Plug do
       suffix = Path.join([to_string(subject_name), to_string(strategy.name), "callback"])
       # Don't append the path if the secret ends with the path already
       path =
-        if String.ends_with?(uri.path, suffix) do
+        if String.ends_with?(String.trim_trailing(uri.path, "/"), suffix) do
           uri.path
         else
           Path.join([uri.path, suffix])

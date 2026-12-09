@@ -38,6 +38,12 @@ defmodule Example.UserWithTotpConfirmSetup do
       signing_secret &get_config/2
     end
 
+    add_ons do
+      audit_log do
+        audit_log_resource Example.AuditLog
+      end
+    end
+
     strategies do
       password do
         identity_field :email
@@ -47,7 +53,7 @@ defmodule Example.UserWithTotpConfirmSetup do
         identity_field :email
         sign_in_enabled? true
         confirm_setup_enabled?(true)
-        brute_force_strategy({:preparation, Example.TotpNoopPreparation})
+        brute_force_strategy({:audit_log, :audit_log})
       end
     end
   end

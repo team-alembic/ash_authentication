@@ -98,7 +98,7 @@ defmodule AshAuthentication.AddOn.AuditLog.Auditor do
     action_strategy = get_action_strategy(input, audit_strategy)
 
     status = determine_status(input, result)
-    subject = extract_subject(result, input.resource)
+    subject = extract_subject(input, result)
     request = extract_request(context)
     identity = extract_identity(input, action_strategy)
     client_ip = extract_client_ip(request, audit_strategy)
@@ -175,6 +175,29 @@ defmodule AshAuthentication.AddOn.AuditLog.Auditor do
     :ok
   end
 
+  @doc """
+  Record the user an action is being attempted against, for the audit log
+  entry that will be written for this action.
+
+  A failed action returns no user, so without this its entry has no subject.
+  Brute force protection that counts a user's failures by subject (see
+  `AshAuthentication.AddOn.AuditLog.BruteForcePreparation`) relies on it to
+  find them. Call it as soon as the user is known: from a preparation's or
+  change's hook, or from the action's implementation.
+
+  If the audit-log add-on is not configured for this action, this call is a
+  no-op.
+  """
+  @spec record_subject(input, Ash.Resource.Record.t()) :: :ok
+  def record_subject(input, user) when is_struct(user) do
+    case status_override_ref(input) do
+      nil -> :ok
+      ref -> Process.put({__MODULE__, :subject, ref}, AshAuthentication.user_to_subject(user))
+    end
+
+    :ok
+  end
+
   defp determine_status(input, result) do
     case take_status_override(input) do
       status when status in [:success, :failure, :unknown] -> status
@@ -238,7 +261,10 @@ defmodule AshAuthentication.AddOn.AuditLog.Auditor do
     end
   end
 
-  defp extract_subject(result, resource) do
+  defp extract_subject(input, result) do
+    resource = input.resource
+    recorded_subject = take_recorded_subject(input)
+
     case result do
       {:ok, user} when is_struct(user, resource) ->
         AshAuthentication.user_to_subject(user)
@@ -248,7 +274,14 @@ defmodule AshAuthentication.AddOn.AuditLog.Auditor do
         AshAuthentication.user_to_subject(user)
 
       _ ->
-        nil
+        recorded_subject
+    end
+  end
+
+  defp take_recorded_subject(input) do
+    case status_override_ref(input) do
+      nil -> nil
+      ref -> Process.delete({__MODULE__, :subject, ref})
     end
   end
 
