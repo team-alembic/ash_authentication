@@ -625,16 +625,15 @@ defmodule AshAuthentication.Plug.Helpers do
   end
 
   @doc """
-  Sets a guest actor for the strategy actions that lead up to someone being
-  signed in, such as registering or signing in.
+  Sets a guest actor for the strategy actions open to visitors, such as
+  registering, signing in or resetting a password.
 
-  Those actions run as the request's actor, so for someone who isn't signed in
-  yet they usually run without one. If your policies need an actor there, a guest
-  can fill in: with one set, the actions run as the guest when the request has no
-  actor of its own, and a signed-in user still runs them as themselves. The guest
-  takes the place of the missing actor in everything those actions do, including
-  the calls they make inside, such as storing tokens, just as a signed-in user's
-  actor would.
+  Those actions run as the request's actor, which for a visitor is usually `nil`.
+  If your policies need an actor there, a guest can fill in: with one set, the
+  actions run as the guest when the request has no actor of its own, and a
+  signed-in user still runs them as themselves. The guest takes the place of the
+  missing actor in everything those actions do, including the calls they make
+  inside, such as storing tokens, just as a signed-in user's actor would.
 
   ## Examples
 

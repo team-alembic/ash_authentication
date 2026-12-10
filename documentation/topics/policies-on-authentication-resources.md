@@ -24,12 +24,12 @@ end
 
 ## A guest actor for people signing in
 
-Strategy actions that lead up to someone being signed in, such as registering or
-signing in, run as the request's actor, so for someone who isn't signed in yet they
-usually run without one. If your policies need an actor there, you can set a guest
-actor with `AshAuthentication.Plug.Helpers.set_guest_actor/2`. Your auth plug
-defines it too, so the router that forwards to your auth plug can import it and set
-the guest as a plug:
+Strategy actions open to visitors, such as registering, signing in or resetting a
+password, run as the request's actor, which for a visitor is usually `nil`. If your
+policies need an actor there, you can set a guest actor with
+`AshAuthentication.Plug.Helpers.set_guest_actor/2`. Your auth plug defines it too,
+so the router that forwards to your auth plug can import it and set the guest as a
+plug:
 
 ```elixir
 defmodule MyApp.Router do
