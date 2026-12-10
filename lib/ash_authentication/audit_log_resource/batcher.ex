@@ -168,26 +168,53 @@ defmodule AshAuthentication.AuditLogResource.Batcher do
   end
 
   defp write_batch(resource, config) do
-    bulk_result =
-      config.queue
-      |> Stream.map(& &1.attributes)
-      |> Ash.bulk_create(resource, config.action,
-        domain: config.domain,
-        return_errors?: true,
-        assume_casted?: true,
-        context: %{private: %{ash_authentication?: true}}
-      )
+    events = Enum.map(config.queue, & &1.attributes)
+    bulk_result = bulk_write(resource, config, events, return_records?: true)
 
-    if Enum.any?(bulk_result.errors) do
-      Logger.error(fn ->
-        """
-        Errors occurred while writing audit logs to `#{inspect(resource)}`:
+    if Enum.any?(List.wrap(bulk_result.errors)) do
+      # An event the data layer refuses fails the whole insert it is part of,
+      # taking the other events with it. Write those again one at a time, so
+      # only the event that can't be stored is lost.
+      written = MapSet.new(List.wrap(bulk_result.records), & &1.__metadata__.bulk_create_index)
 
-        #{inspect(bulk_result.errors)}
-        """
+      events
+      |> Enum.with_index()
+      |> Enum.reject(fn {_event, index} -> MapSet.member?(written, index) end)
+      |> Enum.flat_map(fn {event, _index} ->
+        List.wrap(bulk_write(resource, config, [event], []).errors)
       end)
+      |> log_errors(resource)
     end
 
     %{config | queue: [], queue_size: 0}
+  end
+
+  defp bulk_write(resource, config, events, opts) do
+    Ash.bulk_create(
+      events,
+      resource,
+      config.action,
+      Keyword.merge(
+        [
+          domain: config.domain,
+          return_errors?: true,
+          assume_casted?: true,
+          context: %{private: %{ash_authentication?: true}}
+        ],
+        opts
+      )
+    )
+  end
+
+  defp log_errors([], _resource), do: :ok
+
+  defp log_errors(errors, resource) do
+    Logger.error(fn ->
+      """
+      Errors occurred while writing audit logs to `#{inspect(resource)}`:
+
+      #{inspect(errors)}
+      """
+    end)
   end
 end
