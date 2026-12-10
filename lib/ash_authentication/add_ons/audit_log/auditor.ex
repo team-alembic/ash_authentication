@@ -348,8 +348,9 @@ defmodule AshAuthentication.AddOn.AuditLog.Auditor do
       )
 
     context
-    |> Map.take([:actor, :tenant])
+    |> Map.take([:actor])
     |> Map.update(:actor, nil, &serialise_actor/1)
+    |> Map.put(:tenant, input.to_tenant)
     |> Map.put(:request, processed_request)
     |> Map.put(:params, get_params(input, audit_strategy))
   end
