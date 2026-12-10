@@ -11,6 +11,15 @@ See [Conventional Commits](Https://conventionalcommits.org) for commit guideline
 
 <!-- changelog -->
 
+## [v4.15.4](https://github.com/team-alembic/ash_authentication/compare/v4.15.3...v4.15.4) (2026-12-10)
+
+
+
+
+### Bug Fixes:
+
+* [security] audit_log: don't drop a batch of events because one can't be stored ([CVE-2026-143876](https://cna.erlef.org/cves/CVE-2026-143876.html), [GHSA-7pf8-qvv7-crw7](https://github.com/team-alembic/ash_authentication/security/advisories/GHSA-7pf8-qvv7-crw7)) by Zach Daniel
+
 ## [v4.15.3](https://github.com/team-alembic/ash_authentication/compare/v4.15.2...v4.15.3) (2026-12-07)
 
 
