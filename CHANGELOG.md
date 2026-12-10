@@ -11,6 +11,23 @@ See [Conventional Commits](Https://conventionalcommits.org) for commit guideline
 
 <!-- changelog -->
 
+## [v5.0.0-rc.22](https://github.com/team-alembic/ash_authentication/compare/v5.0.0-rc.21...v5.0.0-rc.22) (2026-12-10)
+
+
+
+
+### Bug Fixes:
+
+* [security] audit_log: don't drop a batch of events because one can't be stored ([CVE-2026-143876](https://cna.erlef.org/cves/CVE-2026-143876.html), [GHSA-7pf8-qvv7-crw7](https://github.com/team-alembic/ash_authentication/security/advisories/GHSA-7pf8-qvv7-crw7)) by Zach Daniel
+
+* audit_log: store tenant identifier based on to_tenant implementation (#1279) by twoodruff01
+
+* keep the session when a data layer error stops it from being checked (#1277) by Zach Daniel
+
+* oauth2: keep a full redirect_uri that ends in a trailing slash by agustin2606
+
+* log_out_everywhere: keep the caller's context in the revocation (#1274) by Jere & CO
+
 ## [v5.0.0-rc.21](https://github.com/team-alembic/ash_authentication/compare/v5.0.0-rc.20...v5.0.0-rc.21) (2026-12-07)
 
 

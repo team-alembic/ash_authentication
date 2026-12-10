@@ -10,7 +10,7 @@ defmodule AshAuthentication.MixProject do
   Authentication extension for the Ash Framework.
   """
 
-  @version "5.0.0-rc.21"
+  @version "5.0.0-rc.22"
 
   def project do
     [
