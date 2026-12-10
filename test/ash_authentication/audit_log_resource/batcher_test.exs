@@ -5,7 +5,7 @@
 defmodule AshAuthentication.AuditLogResource.BatcherTest do
   @moduledoc false
   use DataCase, async: false
-  alias AshAuthentication.{AuditLogResource.Batcher, Info, Strategy}
+  alias AshAuthentication.{AuditLogResource, AuditLogResource.Batcher, Info, Strategy}
   require Ash.Query
 
   describe "GenServer lifecycle" do
@@ -160,6 +160,47 @@ defmodule AshAuthentication.AuditLogResource.BatcherTest do
       {:ok, _user} = Strategy.action(strategy, :sign_in, params)
 
       assert :ok = Batcher.flush()
+    end
+
+    @tag capture_log: true
+    test "an event that can't be stored doesn't take the rest of its batch with it" do
+      user = build_user_with_audit_log()
+      Batcher.flush()
+      [registration] = Ash.read!(Example.AuditLog)
+
+      strategy = Info.strategy!(Example.UserWithAuditLog, :password)
+
+      {:ok, _user} =
+        Strategy.action(
+          strategy,
+          :sign_in,
+          %{"email" => user.email, "password" => user.__metadata__.password},
+          []
+        )
+
+      # Postgres refuses a NUL byte in a text column, so this event can't be stored.
+      audit_log = Info.strategy!(Example.UserWithAuditLog, :audit_log)
+
+      :ok =
+        AuditLogResource.log_activity(audit_log, %{
+          strategy: :magic_link,
+          audit_log: :audit_log,
+          action_name: :request_magic_link,
+          status: :failure,
+          subject: "user_with_audit_log?id=evil\0",
+          logged_at: DateTime.utc_now(),
+          extra_data: %{},
+          resource: Example.UserWithAuditLog
+        })
+
+      Batcher.flush()
+
+      assert [sign_in] =
+               Example.AuditLog
+               |> Ash.read!()
+               |> Enum.reject(&(&1.id == registration.id))
+
+      assert sign_in.strategy == :password
     end
   end
 
