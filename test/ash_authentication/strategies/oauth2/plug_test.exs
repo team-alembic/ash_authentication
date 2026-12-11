@@ -8,7 +8,7 @@ defmodule AshAuthentication.Strategy.OAuth2.PlugTest do
   import Plug.Conn
   import Plug.Test
 
-  alias AshAuthentication.{Info, Strategy.OAuth2.Plug}
+  alias AshAuthentication.{Info, Plug.Helpers, Strategy.OAuth2.Plug}
 
   defmodule ConfigCapturingAssentStrategy do
     @moduledoc false
@@ -276,6 +276,37 @@ defmodule AshAuthentication.Strategy.OAuth2.PlugTest do
       # Assent defaults `private_key_jwt` to RS256. Passing our own HS256 here
       # would HMAC the PEM bytes instead of signing with the private key.
       refute Keyword.has_key?(config, :jwt_algorithm)
+    end
+  end
+
+  describe "callback/2 with a guest actor" do
+    test "registers or signs in as it, and so do the calls inside" do
+      ActorRecorder.attach()
+      {:ok, strategy} = Info.strategy(Example.User, :oauth2)
+      strategy = %{strategy | assent_strategy: SucceedingAssentStrategy}
+      guest = %{guest: "visitor"}
+
+      conn =
+        :get
+        |> conn("/user/oauth2/callback", %{"code" => "abc", "state" => "pretend state"})
+        |> SessionPipeline.call([])
+        |> put_session("user/oauth2", %{state: "pretend state"})
+        |> Helpers.set_guest_actor(guest)
+        |> Plug.callback(strategy)
+
+      assert {:ok, _user} = conn.private[:authentication_result]
+
+      action =
+        if strategy.registration_enabled?,
+          do: strategy.register_action_name,
+          else: strategy.sign_in_action_name
+
+      runs = ActorRecorder.runs()
+      ran_as_guest = ActorRecorder.ran_as(runs, guest)
+      assert {Example.User, action} in ran_as_guest
+      assert {Example.UserIdentity, :upsert} in ran_as_guest
+      assert {Example.Token, :store_token} in ran_as_guest
+      assert ActorRecorder.ran_as(runs, nil) == []
     end
   end
 

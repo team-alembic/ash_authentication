@@ -12,7 +12,9 @@ defmodule AshAuthentication.Strategy.Totp.Plug do
   alias AshAuthentication.{Info, Strategy, Strategy.Totp}
   alias Plug.Conn
   import Ash.PlugHelpers, only: [get_actor: 1, get_tenant: 1, get_context: 1]
-  import AshAuthentication.Plug.Helpers, only: [store_authentication_result: 2]
+
+  import AshAuthentication.Plug.Helpers,
+    only: [get_guest_actor: 1, store_authentication_result: 2]
 
   @doc "Handle a TOTP setup request"
   @spec setup(Conn.t(), Totp.t()) :: Conn.t()
@@ -36,7 +38,15 @@ defmodule AshAuthentication.Strategy.Totp.Plug do
   @spec sign_in(Conn.t(), Totp.t()) :: Conn.t()
   def sign_in(conn, strategy) do
     params = subject_params(conn, strategy)
-    opts = opts(conn)
+
+    opts =
+      [
+        actor: get_actor(conn) || get_guest_actor(conn),
+        tenant: get_tenant(conn),
+        context: get_context(conn)
+      ]
+      |> Enum.reject(&is_nil(elem(&1, 1)))
+
     result = Strategy.action(strategy, :sign_in, params, opts)
     store_authentication_result(conn, result)
   end

@@ -7,7 +7,7 @@ defmodule AshAuthentication.Strategy.MagicLink.PlugTest do
   use DataCase, async: true
   import Plug.Test
 
-  alias AshAuthentication.{Info, Strategy.MagicLink.Plug}
+  alias AshAuthentication.{Info, Plug.Helpers, Strategy.MagicLink.Plug}
 
   describe "accept/2" do
     test "it HTML-escapes the token into the rendered form" do
@@ -27,6 +27,26 @@ defmodule AshAuthentication.Strategy.MagicLink.PlugTest do
 
       assert conn.resp_body =~
                ~s|value="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"|
+    end
+  end
+
+  describe "request/2" do
+    test "runs as the guest actor, and so does its lookup" do
+      ActorRecorder.attach()
+      {:ok, strategy} = Info.strategy(Example.User, :magic_link)
+      guest = %{guest: "visitor"}
+      request_action = strategy.request_action_name
+
+      :post
+      |> conn("/", %{"user" => %{"username" => username()}})
+      |> Helpers.set_guest_actor(guest)
+      |> Plug.request(strategy)
+
+      runs = ActorRecorder.runs()
+      ran_as_guest = ActorRecorder.ran_as(runs, guest)
+      assert {Example.User, request_action} in ran_as_guest
+      assert {Example.User, :get_by_username} in ran_as_guest
+      assert ActorRecorder.ran_as(runs, nil) == []
     end
   end
 end

@@ -106,4 +106,37 @@ defmodule AshAuthentication.AddOn.Confirmation.PlugTest do
                ~s|value="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"|
     end
   end
+
+  describe "a guest actor" do
+    test "is the actor of confirmation and of the calls it makes inside" do
+      {:ok, strategy} = Info.strategy(Example.User, :confirm)
+      guest = %{guest: "visitor"}
+      user = build_user()
+
+      {:ok, token} =
+        Confirmation.confirmation_token(
+          strategy,
+          Changeset.for_update(user, :update, %{"username" => username()}),
+          user
+        )
+
+      ActorRecorder.attach()
+
+      assert {_conn, {:ok, _confirmed_user}} =
+               :post
+               |> conn("/", %{"confirm" => token})
+               |> Helpers.set_guest_actor(guest)
+               |> Plug.confirm(strategy)
+               |> Helpers.get_authentication_result()
+
+      confirm_action = strategy.confirm_action_name
+      runs = ActorRecorder.runs()
+      ran_as_guest = ActorRecorder.ran_as(runs, guest)
+      assert {Example.User, confirm_action} in ran_as_guest
+      assert {Example.User, :get_by_subject} in ran_as_guest
+      assert {Example.Token, :get_confirmation_changes} in ran_as_guest
+      assert {Example.Token, :revoke_token} in ran_as_guest
+      assert ActorRecorder.ran_as(runs, nil) == []
+    end
+  end
 end
