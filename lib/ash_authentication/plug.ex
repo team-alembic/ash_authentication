@@ -81,7 +81,7 @@ defmodule AshAuthentication.Plug do
   @type token :: String.t()
 
   @doc """
-  When authentication has been succesful, this callback will be called with the
+  When authentication has been successful, this callback will be called with the
   conn, the successful activity, the authenticated resource and a token.
 
   This allows you to choose what action to take as appropriate for your
