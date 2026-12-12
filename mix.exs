@@ -268,7 +268,10 @@ defmodule AshAuthentication.MixProject do
   defp deps do
     [
       {:argon2_elixir, "~> 4.0", optional: true},
-      {:ash, ash_version("~> 3.37 and >= 3.37.7")},
+      # TODO: Require the Ash release that includes `Ash.Type.Encrypted`.
+      # https://github.com/ash-project/ash/pull/3151
+      {:ash,
+       ash_version(github: "ash-project/ash", branch: "ecto-encrypted-hmac", override: true)},
       {:assent, "~> 0.4.0"},
       {:bcrypt_elixir, "~> 3.0"},
       {:castore, "~> 1.0"},

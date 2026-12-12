@@ -167,7 +167,7 @@ defmodule AshAuthentication.UserIdentity.Transformer do
   defp validate_token_field(dsl_state, field_name) do
     with {:ok, resource} <- persisted_option(dsl_state, :module),
          {:ok, attribute} <- find_attribute(dsl_state, field_name),
-         :ok <- validate_attribute_option(attribute, resource, :type, [Type.String, :string]),
+         :ok <- validate_attribute_type(attribute, resource, [Type.String, :string]),
          :ok <- validate_attribute_option(attribute, resource, :allow_nil?, [true]),
          :ok <- validate_attribute_option(attribute, resource, :writable?, [true]),
          :ok <- validate_attribute_option(attribute, resource, :sensitive?, [true]) do
