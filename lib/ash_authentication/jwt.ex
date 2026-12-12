@@ -361,13 +361,13 @@ defmodule AshAuthentication.Jwt do
   # Mirrors `Config.validate_jti/4`, which Joken only calls for a token that has
   # a `jti` claim.
   defp check_revocation(%{"jti" => jti}, resource, opts) do
-    with true <- Keyword.get(opts, :validate_jti?, true),
-         {:ok, token_resource} <- Info.authentication_tokens_token_resource(resource),
-         {:ok, revoked?} <- TokenResource.Actions.jti_revocation_status(token_resource, jti, opts) do
-      if revoked?, do: :error, else: :ok
+    if Keyword.get(opts, :validate_jti?, true) == false do
+      :ok
     else
-      false -> :ok
-      other -> other
+      with {:ok, token_resource} <- Info.authentication_tokens_token_resource(resource),
+           {:ok, revoked?} <- TokenResource.Actions.jti_revocation_status(token_resource, jti, opts) do
+        if revoked?, do: :error, else: :ok
+      end
     end
   end
 
