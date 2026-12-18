@@ -9,6 +9,50 @@ defmodule AshAuthentication.Plug.HelpersTest do
   import Plug.Test, only: [conn: 3, put_req_cookie: 3]
   alias Plug.Conn
 
+  defmodule TokensDisabledDomain do
+    @moduledoc false
+    use Ash.Domain, validate_config_inclusion?: false
+
+    resources do
+      allow_unregistered? true
+    end
+  end
+
+  # Signs in with API keys only, so authentication tokens are disabled and it
+  # has no token resource.
+  defmodule UserWithTokensDisabled do
+    @moduledoc false
+    use Ash.Resource,
+      data_layer: Ash.DataLayer.Ets,
+      extensions: [AshAuthentication],
+      domain: TokensDisabledDomain
+
+    attributes do
+      uuid_primary_key :id
+    end
+
+    relationships do
+      has_many :valid_api_keys, Example.ApiKey, destination_attribute: :user_id
+    end
+
+    actions do
+      defaults [:read]
+
+      read :sign_in_with_api_key do
+        argument :api_key, :string, allow_nil?: false, sensitive?: true
+        prepare AshAuthentication.Strategy.ApiKey.SignInPreparation
+      end
+    end
+
+    authentication do
+      strategies do
+        api_key do
+          api_key_relationship :valid_api_keys
+        end
+      end
+    end
+  end
+
   setup do
     conn =
       :get
@@ -623,6 +667,20 @@ defmodule AshAuthentication.Plug.HelpersTest do
         conn
         |> Helpers.revoke_session_tokens(:ash_authentication)
       end
+    end
+
+    test "it skips a resource with authentication tokens disabled", %{conn: conn} do
+      refute Info.authentication_tokens_enabled?(UserWithTokensDisabled)
+      user = build_user()
+      {:ok, %{"jti" => jti}} = Jwt.peek(user.__metadata__.token)
+
+      conn
+      |> Helpers.store_in_session(user)
+      |> Helpers.revoke_session_tokens(:ash_authentication,
+        resources: [UserWithTokensDisabled, Example.User]
+      )
+
+      assert AshAuthentication.TokenResource.jti_revoked?(Example.Token, jti)
     end
 
     test "with the resources option it revokes only the session tokens of the listed resources",
