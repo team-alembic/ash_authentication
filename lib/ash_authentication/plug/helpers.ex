@@ -600,7 +600,7 @@ defmodule AshAuthentication.Plug.Helpers do
       |> Keyword.put_new(:context, Ash.PlugHelpers.get_context(conn) || %{})
 
     resources
-    |> Stream.filter(&match?({:ok, _}, Info.authentication_tokens_token_resource(&1)))
+    |> Stream.filter(&Info.authentication_tokens_enabled?/1)
     |> Stream.map(
       &{&1, Info.authentication_options(&1),
        Info.authentication_tokens_require_token_presence_for_authentication?(&1)}
