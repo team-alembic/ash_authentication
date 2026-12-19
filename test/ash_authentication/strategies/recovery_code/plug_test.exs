@@ -104,4 +104,19 @@ defmodule AshAuthentication.Strategy.RecoveryCode.PlugTest do
                |> Helpers.get_authentication_result()
     end
   end
+
+  describe "a guest actor" do
+    test "is not the user that verification acts for" do
+      {:ok, strategy} = Info.strategy(Example.UserWithRecoveryCodes, :recovery_code)
+      params = %{"user_with_recovery_codes" => %{"code" => "somecode"}}
+
+      assert {_conn,
+              {:error, %AuthenticationFailed{caused_by: %{message: "No authenticated user"}}}} =
+               :post
+               |> conn("/", params)
+               |> Helpers.set_guest_actor(%{guest: "visitor"})
+               |> Plug.verify(strategy)
+               |> Helpers.get_authentication_result()
+    end
+  end
 end

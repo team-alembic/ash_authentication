@@ -12,7 +12,10 @@ defmodule AshAuthentication.Strategy.OAuth2.Plug do
   alias Assent.HTTPAdapter
   alias Plug.Conn
   import Ash.PlugHelpers, only: [get_actor: 1, get_tenant: 1, get_context: 1]
-  import AshAuthentication.Plug.Helpers, only: [store_authentication_result: 2]
+
+  import AshAuthentication.Plug.Helpers,
+    only: [get_guest_actor: 1, store_authentication_result: 2]
+
   import Plug.Conn
 
   @raw_config_attrs [
@@ -180,7 +183,11 @@ defmodule AshAuthentication.Strategy.OAuth2.Plug do
   )
 
   defp action_opts(conn) do
-    [actor: get_actor(conn), tenant: get_tenant(conn), context: get_context(conn) || %{}]
+    [
+      actor: get_actor(conn) || get_guest_actor(conn),
+      tenant: get_tenant(conn),
+      context: get_context(conn) || %{}
+    ]
     |> Enum.reject(&is_nil(elem(&1, 1)))
   end
 

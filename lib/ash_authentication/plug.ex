@@ -151,6 +151,7 @@ defmodule AshAuthentication.Plug do
       defdelegate call(conn, opts), to: Router
 
       defdelegate set_actor(conn, subject_name), to: Helpers
+      defdelegate set_guest_actor(conn, actor), to: Helpers
       defdelegate store_in_session(conn, user), to: Helpers
     end
   end

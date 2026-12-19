@@ -21,3 +21,31 @@ policies do
   end
 end
 ```
+
+## A guest actor for people signing in
+
+Strategy actions open to visitors, such as registering, signing in or resetting a
+password, run as the request's actor, which for a visitor is usually `nil`. If your
+policies need an actor there, you can set a guest actor with
+`AshAuthentication.Plug.Helpers.set_guest_actor/2`. Your auth plug defines it too,
+so the router that forwards to your auth plug can import it and set the guest as a
+plug:
+
+```elixir
+defmodule MyApp.Router do
+  use Plug.Router
+  import MyApp.AuthPlug
+
+  plug :match
+  plug :set_guest_actor, %MyApp.Guest{}
+  plug :dispatch
+
+  forward "/auth", to: MyApp.AuthPlug
+end
+```
+
+With a guest set, those actions run as the guest when the request has no actor of
+its own, and a signed-in user still runs them as themselves. The guest takes the
+place of the missing actor in everything those actions do, including the calls
+they make inside, such as storing tokens, so policies on those calls see the guest
+too.
