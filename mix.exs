@@ -270,7 +270,7 @@ defmodule AshAuthentication.MixProject do
       {:argon2_elixir, "~> 4.0", optional: true},
       {:ash, ash_version("~> 3.37 and >= 3.37.7")},
       {:assent, "~> 0.4.0"},
-      {:bcrypt_elixir, "~> 3.0"},
+      {:bcrypt_elixir, "~> 3.0 or ~> 4.0"},
       {:castore, "~> 1.0"},
       {:igniter, "~> 0.4", optional: true},
       {:jason, "~> 1.4"},
