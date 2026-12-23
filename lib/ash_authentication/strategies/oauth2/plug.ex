@@ -274,6 +274,7 @@ defmodule AshAuthentication.Strategy.OAuth2.Plug do
             strategy.client_authentication_method || strategy.auth_method
           )
         )
+        |> Map.put(:jwt_algorithm, strategy.jwt_algorithm)
         |> Enum.reject(&is_nil(elem(&1, 1)))
 
       {:ok, config}
