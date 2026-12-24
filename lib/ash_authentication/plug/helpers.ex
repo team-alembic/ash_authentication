@@ -203,7 +203,12 @@ defmodule AshAuthentication.Plug.Helpers do
       token_resource = Info.authentication_tokens_token_resource!(resource)
 
       with {:ok, token} <- fetch_session_value(session, session_key),
-           {:ok, subject, jti} <- verify_session_token(token, otp_app_or_resources, opts),
+           {:ok, subject, jti} <-
+             verify_session_token(
+               token,
+               otp_app_or_resources,
+               Keyword.put(opts, :validate_jti?, false)
+             ),
            {:ok, token_record} <- fetch_session_token_record(token_resource, jti, opts),
            {:ok, user} <- session_subject_to_user(subject, resource, opts) do
         {:ok, maybe_add_token_claims(user, token_record)}
@@ -440,13 +445,21 @@ defmodule AshAuthentication.Plug.Helpers do
       |> Keyword.put_new(:tenant, Ash.PlugHelpers.get_tenant(conn))
       |> Keyword.put_new(:context, Ash.PlugHelpers.get_context(conn) || %{})
 
+    verify_opts =
+      if Enum.all?(
+           resources,
+           &Info.authentication_tokens_require_token_presence_for_authentication?/1
+         ),
+         do: Keyword.put(opts, :validate_jti?, false),
+         else: opts
+
     conn
     |> Conn.get_req_header("authorization")
     |> Stream.filter(&String.starts_with?(&1, "Bearer "))
     |> Stream.map(&String.replace_leading(&1, "Bearer ", ""))
     |> Enum.reduce(conn, fn token, conn ->
       with {:ok, %{"sub" => subject, "jti" => jti} = claims, resource}
-           when not is_map_key(claims, "act") <- Jwt.verify(token, resources, opts),
+           when not is_map_key(claims, "act") <- Jwt.verify(token, resources, verify_opts),
            true <- usable_as_bearer_token?(claims),
            {:ok, token_record} <-
              validate_token(resource, jti, opts),

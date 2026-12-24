@@ -397,6 +397,22 @@ defmodule AshAuthentication.Plug.HelpersTest do
       refute is_map_key(conn.assigns, :current_user_with_token_required)
     end
 
+    test "when every resource requires token presence and the token has been revoked it doesn't load the subject",
+         %{conn: conn} do
+      user = build_user_with_token_required()
+
+      :ok = TokenResource.revoke(Example.Token, user.__metadata__.token)
+
+      conn =
+        conn
+        |> Conn.put_req_header("authorization", "Bearer #{user.__metadata__.token}")
+        |> Helpers.retrieve_from_bearer(:ash_authentication,
+          resources: [Example.UserWithTokenRequired]
+        )
+
+      refute is_map_key(conn.assigns, :current_user_with_token_required)
+    end
+
     test "when the token is for another purpose, it doesn't let them sign in", %{conn: conn} do
       user = build_user()
 
