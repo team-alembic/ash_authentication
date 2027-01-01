@@ -132,6 +132,28 @@ defmodule Example.User do
       change AshAuthentication.Strategy.OAuth2.IdentityChange
     end
 
+    create :register_with_oauth2_private_key_jwt do
+      argument :user_info, :map, allow_nil?: false
+      argument :oauth_tokens, :map, allow_nil?: false, sensitive?: true
+      upsert? true
+      upsert_identity :username
+
+      change AshAuthentication.GenerateTokenChange
+      change Example.GenericOAuth2Change
+      change AshAuthentication.Strategy.OAuth2.IdentityChange
+    end
+
+    create :register_with_oauth2_client_secret_jwt do
+      argument :user_info, :map, allow_nil?: false
+      argument :oauth_tokens, :map, allow_nil?: false, sensitive?: true
+      upsert? true
+      upsert_identity :username
+
+      change AshAuthentication.GenerateTokenChange
+      change Example.GenericOAuth2Change
+      change AshAuthentication.Strategy.OAuth2.IdentityChange
+    end
+
     create :register_with_oidc do
       argument :user_info, :map, allow_nil?: false
       argument :oauth_tokens, :map, allow_nil?: false, sensitive?: true
@@ -402,6 +424,36 @@ defmodule Example.User do
         sign_in_action_name :sign_in_with_oauth2
         warn_on_missing_identity_resource? false
         idp_initiated_login?(true)
+      end
+
+      oauth2 :oauth2_client_secret_jwt do
+        client_id &get_config/2
+        redirect_uri &get_config/2
+        client_secret &get_config/2
+        jwt_algorithm "ES384"
+        base_url &get_config/2
+        authorize_url &get_config/2
+        token_url &get_config/2
+        user_url &get_config/2
+        authorization_params scope: "openid profile email"
+        auth_method :client_secret_jwt
+        identity_resource Example.UserIdentity
+      end
+
+      oauth2 :oauth2_private_key_jwt do
+        client_id &get_config/2
+        redirect_uri &get_config/2
+        client_secret &get_config/2
+        private_key &get_config/2
+        private_key_id &get_config/2
+        jwt_algorithm "ES384"
+        base_url &get_config/2
+        authorize_url &get_config/2
+        token_url &get_config/2
+        user_url &get_config/2
+        authorization_params scope: "openid profile email"
+        auth_method :private_key_jwt
+        identity_resource Example.UserIdentity
       end
 
       auth0 do

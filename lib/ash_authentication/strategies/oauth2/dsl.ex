@@ -28,6 +28,7 @@ defmodule AshAuthentication.Strategy.OAuth2.Dsl do
         :client_id,
         :client_secret,
         :identity_resource,
+        :jwt_algorithm,
         :private_key,
         :private_key_id,
         :private_key_path,
@@ -120,6 +121,12 @@ defmodule AshAuthentication.Strategy.OAuth2.Dsl do
           type: secret_type,
           doc:
             "Path to the private key PEM file (alternative to `:private_key`) if `:auth_method` is `:private_key_jwt`. #{secret_doc}",
+          required: false
+        ],
+        jwt_algorithm: [
+          type: {:in, Joken.Signer.algorithms()},
+          doc:
+            "The algorithm to use for signing the client assertion JWT. This is only relevant when `:auth_method` is `:client_secret_jwt` or `:private_key_jwt`.",
           required: false
         ],
         redirect_uri: [

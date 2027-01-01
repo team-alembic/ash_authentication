@@ -115,6 +115,7 @@ spark_locals_without_parens = [
   ipv6_truncation_mask: 1,
   is_revoked_action_name: 1,
   issuer: 1,
+  jwt_algorithm: 1,
   label_field: 1,
   last_totp_at_field: 1,
   last_used_at_field: 1,
