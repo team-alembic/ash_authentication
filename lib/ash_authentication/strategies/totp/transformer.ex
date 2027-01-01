@@ -521,9 +521,31 @@ defmodule AshAuthentication.Strategy.Totp.Transformer do
              strategy.verify_action_name,
              &build_verify_action(&1, strategy)
            ),
-         :ok <- validate_verify_action(dsl, strategy) do
+         :ok <- validate_verify_action(dsl, strategy),
+         {:ok, dsl} <-
+           maybe_build_action(
+             dsl,
+             Totp.Helpers.consume_code_action_name(strategy),
+             &build_consume_code_action(&1, strategy)
+           ) do
       {:ok, dsl, strategy}
     end
+  end
+
+  # The verify action records a code which it accepts, so that the code is not
+  # accepted again. It does so with an action of the strategy's own: the
+  # resource may have no update action which can be used for it.
+  #
+  # The action has no changes of its own, but the resource may have changes
+  # for all of its update actions which cannot be done atomically. The filter
+  # on `last_totp_at` is part of the update in the data layer either way.
+  defp build_consume_code_action(_dsl, strategy) do
+    Transformer.build_entity(Ash.Resource.Dsl, [:actions], :update,
+      name: Totp.Helpers.consume_code_action_name(strategy),
+      accept: [],
+      require_atomic?: false,
+      description: "Record that a TOTP code has been used, so that it is not accepted again."
+    )
   end
 
   defp build_verify_action(dsl, strategy) do

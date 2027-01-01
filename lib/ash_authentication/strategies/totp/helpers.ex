@@ -5,6 +5,9 @@
 defmodule AshAuthentication.Strategy.Totp.Helpers do
   @moduledoc false
 
+  import Ash.Expr, only: [expr: 1, ref: 1]
+  alias Ash.Changeset
+
   @doc """
   Converts a DateTime, nil, or unix timestamp to unix timestamp.
 
@@ -67,5 +70,61 @@ defmodule AshAuthentication.Strategy.Totp.Helpers do
     else
       NimbleTOTP.valid?(secret, code, base_opts)
     end
+  end
+
+  @doc """
+  The name of the update action which records that a code has been used.
+
+  The strategy adds this action to the resource when the verify action is
+  enabled, unless the resource already defines an action with this name.
+  """
+  # sobelow_skip ["DOS.BinToAtom"]
+  @spec consume_code_action_name(AshAuthentication.Strategy.Totp.t()) :: atom
+  def consume_code_action_name(strategy), do: :"consume_code_with_#{strategy.name}"
+
+  @doc """
+  Records that the code of the current period has been used, so that it is not
+  accepted again.
+
+  The update is filtered on `last_totp_at`, so of any number of concurrent uses
+  of one code only one succeeds. The others get `{:error, :code_already_used}`,
+  as does a use with a record which was loaded before the code was used.
+  """
+  @spec consume_code(Ash.Resource.record(), AshAuthentication.Strategy.Totp.t(), atom, keyword) ::
+          {:ok, Ash.Resource.record()} | {:error, :code_already_used | any}
+  def consume_code(record, strategy, action_name, opts) do
+    code_datetime = DateTime.from_unix!(current_code_timestamp(strategy.period))
+    last_totp_at_field = strategy.last_totp_at_field
+
+    record
+    |> Changeset.new()
+    |> Changeset.set_context(%{private: %{ash_authentication?: true}})
+    |> Changeset.for_update(action_name, %{})
+    |> Changeset.filter(
+      expr(is_nil(^ref(last_totp_at_field)) or ^ref(last_totp_at_field) < ^code_datetime)
+    )
+    |> Changeset.force_change_attribute(last_totp_at_field, code_datetime)
+    # A code which has been used is a result for the caller to handle. It must
+    # not roll back a transaction which the caller is in, with its audit log.
+    |> Ash.update(Keyword.put(opts, :rollback_on_error?, false))
+    |> case do
+      {:ok, updated} ->
+        {:ok, updated}
+
+      {:error, %Ash.Error.Invalid{errors: errors} = error} ->
+        if Enum.any?(errors, &match?(%Ash.Error.Changes.StaleRecord{}, &1)) do
+          {:error, :code_already_used}
+        else
+          {:error, error}
+        end
+
+      {:error, error} ->
+        {:error, error}
+    end
+  end
+
+  defp current_code_timestamp(period) do
+    now = System.system_time(:second)
+    div(now, period) * period
   end
 end

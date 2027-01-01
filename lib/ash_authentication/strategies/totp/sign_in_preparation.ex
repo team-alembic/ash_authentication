@@ -18,7 +18,7 @@ defmodule AshAuthentication.Strategy.Totp.SignInPreparation do
   """
   use Ash.Resource.Preparation
   require Ash.Expr
-  alias Ash.{Changeset, Query, Resource}
+  alias Ash.{Query, Resource}
   alias AshAuthentication.{AddOn.AuditLog.Auditor, Errors.AuthenticationFailed, Info, Jwt}
   alias AshAuthentication.Strategy.Totp.Helpers
 
@@ -83,9 +83,8 @@ defmodule AshAuthentication.Strategy.Totp.SignInPreparation do
 
   defp complete_authentication(record, query, strategy, context) do
     opts = Ash.Context.to_opts(context)
-    code_timestamp = current_code_timestamp(strategy.period)
 
-    case atomic_update_last_totp_at(record, strategy, code_timestamp, opts) do
+    case Helpers.consume_code(record, strategy, :update, opts) do
       {:ok, record} ->
         {:ok, [maybe_generate_token(record, strategy, opts)]}
 
@@ -108,45 +107,6 @@ defmodule AshAuthentication.Strategy.Totp.SignInPreparation do
         message: message
       }
     )
-  end
-
-  defp atomic_update_last_totp_at(record, strategy, code_timestamp, opts) do
-    # Use atomic update with filter to prevent race conditions.
-    # The filter ensures only one concurrent request can succeed with the same code.
-    code_datetime = DateTime.from_unix!(code_timestamp)
-    last_totp_at_field = strategy.last_totp_at_field
-
-    record
-    |> Changeset.new()
-    |> Changeset.set_context(%{private: %{ash_authentication?: true}})
-    |> Changeset.for_update(:update, %{})
-    |> Changeset.filter(
-      Ash.Expr.expr(
-        is_nil(^ref(last_totp_at_field)) or
-          ^ref(last_totp_at_field) < ^code_datetime
-      )
-    )
-    |> Changeset.force_change_attribute(last_totp_at_field, code_datetime)
-    |> Ash.update(opts)
-    |> case do
-      {:ok, updated} ->
-        {:ok, updated}
-
-      {:error, %Ash.Error.Invalid{errors: errors}} ->
-        if Enum.any?(errors, &match?(%Ash.Error.Changes.StaleRecord{}, &1)) do
-          {:error, :code_already_used}
-        else
-          {:error, %Ash.Error.Invalid{errors: errors}}
-        end
-
-      {:error, error} ->
-        {:error, error}
-    end
-  end
-
-  defp current_code_timestamp(period) do
-    now = System.system_time(:second)
-    div(now, period) * period
   end
 
   defp maybe_generate_token(record, _strategy, opts) do

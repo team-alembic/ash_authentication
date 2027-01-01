@@ -72,6 +72,8 @@ The TOTP strategy can generate up to four actions:
   a TOTP code before activating the secret. Requires tokens to be enabled.
 - **sign_in** - Authenticates a user using their identity and a TOTP code.
 - **verify** - Checks if a TOTP code is valid for a given user (without signing in).
+  An accepted code is recorded as used, as it is by sign-in, so a code is valid
+  only once.
 
 ## Brute Force Protection
 

@@ -197,6 +197,17 @@ strategy = AshAuthentication.Info.strategy!(MyApp.Accounts.User, :totp)
 })
 ```
 
+A code verifies only once. When a code is accepted, the action records it in
+`last_totp_at`, as sign-in does, and the same code is refused after that, for
+verification and for sign-in. The result is `{:ok, false}`, as for a wrong code.
+
+The action records the code with an update action named
+`consume_code_with_totp`, which the strategy adds to the resource. If you need
+to change that action, define an update action with this name on the resource
+and the strategy uses yours. It runs with the same actor and tenant as the
+verify action, so the resource's policies must allow it. The
+`AshAuthentication.Checks.AshAuthenticationInteraction` bypass does.
+
 ## Generating QR Codes
 
 The `totp_url_for_totp` calculation generates the standard `otpauth://` URL:
@@ -236,5 +247,9 @@ svg = EQRCode.svg(qr_code)
 1. **Always use brute force protection** - TOTP codes are only 6 digits
 2. **Use confirm_setup_enabled?** - Ensures users correctly saved their secret
 3. **Store secrets securely** - Mark the secret field as `sensitive?: true`
-4. **Track last_totp_at** - Prevents replay attacks within the same time window
+4. **Track last_totp_at** - Prevents replay attacks within the same time window.
+   Sign-in and verification both record an accepted code with an update which is
+   filtered on this field, so the data layer must apply the filter and the update
+   as one operation. `AshPostgres` does. `Ash.DataLayer.Ets` does not, and two
+   concurrent requests with the same code can both pass there.
 5. **Provide recovery codes** - Use the [recovery code strategy](/documentation/tutorials/recovery-codes.md) to give users backup codes for when they lose access to their authenticator app

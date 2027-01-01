@@ -192,6 +192,30 @@ defmodule AshAuthentication.Strategy.Totp.AuditLogBruteForceTest do
       assert Exception.message(error) =~ "Authentication failed"
     end
 
+    test "a code which has already been verified is logged as a failure" do
+      user = build_user_with_audit_log()
+      {:ok, strategy} = Info.strategy(Example.UserWithAuditLog, :totp)
+      {:ok, user_with_secret} = Strategy.action(strategy, :setup, %{user: user}, [])
+      code = NimbleTOTP.verification_code(user_with_secret.totp_secret)
+
+      assert {:ok, true} =
+               Strategy.action(strategy, :verify, %{user: user_with_secret, code: code}, [])
+
+      assert {:ok, false} =
+               Strategy.action(strategy, :verify, %{user: user_with_secret, code: code}, [])
+
+      Batcher.flush()
+
+      statuses =
+        Example.AuditLog
+        |> Ash.read!(authorize?: false)
+        |> Enum.filter(&(&1.action_name == :verify_with_totp))
+        |> Enum.map(& &1.status)
+        |> Enum.sort()
+
+      assert statuses == [:failure, :success]
+    end
+
     test "confirm_setup action is also protected by brute force" do
       user = build_user_with_totp_confirm_setup()
       {:ok, strategy} = Info.strategy(Example.UserWithTotpConfirmSetup, :totp)
