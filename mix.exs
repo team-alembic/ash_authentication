@@ -267,7 +267,7 @@ defmodule AshAuthentication.MixProject do
   # Run "mix help deps" to learn about dependencies.
   defp deps do
     [
-      {:argon2_elixir, "~> 4.0", optional: true},
+      {:argon2_elixir, "~> 4.0 or ~> 5.0", optional: true},
       {:ash, ash_version("~> 3.37 and >= 3.37.7")},
       {:assent, "~> 0.4.0"},
       {:bcrypt_elixir, "~> 3.0 or ~> 4.0"},
