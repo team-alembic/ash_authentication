@@ -205,7 +205,7 @@ defmodule AshAuthentication.AddOn.Confirmation do
              claims,
              Keyword.merge(opts, token_lifetime: strategy.token_lifetime)
            ),
-         :ok <- Confirmation.Actions.store_identity_link(strategy, token, payload, opts) do
+         :ok <- Confirmation.Actions.store_identity_link(strategy, token, payload, user, opts) do
       {:ok, token}
     end
   end

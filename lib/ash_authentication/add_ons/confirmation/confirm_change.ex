@@ -26,6 +26,8 @@ defmodule AshAuthentication.AddOn.Confirmation.ConfirmChange do
     Resource.Change
   }
 
+  import Ash.Expr, only: [expr: 1, ref: 1]
+
   @doc false
   @impl true
   @spec change(Changeset.t(), keyword, Change.context()) :: Changeset.t()
@@ -63,14 +65,9 @@ defmodule AshAuthentication.AddOn.Confirmation.ConfirmChange do
            Jwt.subject_matches_record?(subject, changeset.data),
          {:ok, token_resource} <-
            Info.authentication_tokens_token_resource(changeset.resource),
-         {:ok, changes} <- Actions.get_changes(strategy, jti, opts) do
-      allowed_changes =
-        if strategy.inhibit_updates?,
-          do: Map.take(changes, Enum.map(strategy.monitor_fields, &to_string/1)),
-          else: %{}
-
+         {:ok, changes} <- Actions.get_changes(strategy, jti, opts),
+         {:ok, changeset} <- apply_changes(changeset, strategy, changes) do
       changeset
-      |> Changeset.force_change_attributes(allowed_changes)
       |> Changeset.force_change_attribute(strategy.confirmed_at_field, DateTime.utc_now())
       |> maybe_link_identity(strategy, jti, context)
       |> revoke_token(token_resource, token, opts)
@@ -80,6 +77,39 @@ defmodule AshAuthentication.AddOn.Confirmation.ConfirmChange do
           changeset,
           InvalidArgument.exception(field: :confirm, message: "is not valid")
         )
+    end
+  end
+
+  # With `inhibit_updates?` enabled the token carries the changes, and they are
+  # applied here.
+  defp apply_changes(changeset, %{inhibit_updates?: true} = strategy, changes) do
+    allowed_changes = Map.take(changes, Enum.map(strategy.monitor_fields, &to_string/1))
+
+    {:ok, Changeset.force_change_attributes(changeset, allowed_changes)}
+  end
+
+  # With `inhibit_updates?` disabled the changes were applied when the token was
+  # issued, and a later change to a monitored field issues another token. All
+  # that is left to do here is to mark the record as confirmed, which is only
+  # right while the monitored fields still have the values this token was issued
+  # for. The filter makes the update itself hold that too, in case the record
+  # changed after it was loaded.
+  defp apply_changes(changeset, strategy, changes) do
+    if Enum.all?(strategy.monitor_fields, &issued_for_current_value?(changeset, changes, &1)) do
+      {:ok, Enum.reduce(strategy.monitor_fields, changeset, &filter_on_current_value(&2, &1))}
+    else
+      :error
+    end
+  end
+
+  defp issued_for_current_value?(changeset, changes, field) do
+    Map.fetch(changes, to_string(field)) == {:ok, to_string(Map.get(changeset.data, field))}
+  end
+
+  defp filter_on_current_value(changeset, field) do
+    case Map.get(changeset.data, field) do
+      nil -> Changeset.filter(changeset, expr(is_nil(^ref(field))))
+      value -> Changeset.filter(changeset, expr(^ref(field) == ^value))
     end
   end
 

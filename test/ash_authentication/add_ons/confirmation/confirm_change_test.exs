@@ -124,4 +124,97 @@ defmodule AshAuthentication.AddOn.Confirmation.ConfirmChangeTest do
                Confirmation.Actions.confirm(strategy, %{"confirm" => token})
     end
   end
+
+  describe "with `inhibit_updates?` disabled" do
+    @resource Example.UserWithRegisterMagicLink
+
+    test "a token confirms the value it was issued for" do
+      {:ok, strategy} = Info.strategy(@resource, :confirm_email)
+      user = seed_user("first@example.com")
+      {user, token} = change_email(strategy, user, "second@example.com")
+
+      assert {:ok, confirmed} = Confirmation.Actions.confirm(strategy, %{"confirm" => token})
+      assert confirmed.id == user.id
+      assert to_string(confirmed.email) == "second@example.com"
+      assert confirmed?(user)
+    end
+
+    test "a token does not confirm a value which the field was changed to afterwards" do
+      {:ok, strategy} = Info.strategy(@resource, :confirm_email)
+      user = seed_user("first@example.com")
+      {user, kept_token} = change_email(strategy, user, "second@example.com")
+      {user, _token} = change_email(strategy, user, "third@example.com")
+
+      assert {:error, error} = Confirmation.Actions.confirm(strategy, %{"confirm" => kept_token})
+      assert [%InvalidArgument{field: :confirm}] = error.errors
+      refute confirmed?(user)
+    end
+
+    test "a token does not confirm a record which changed after it was loaded" do
+      {:ok, strategy} = Info.strategy(@resource, :confirm_email)
+      user = seed_user("first@example.com")
+      {loaded, kept_token} = change_email(strategy, user, "second@example.com")
+      change_email(strategy, loaded, "third@example.com")
+
+      assert {:error, _} =
+               loaded
+               |> Changeset.for_update(strategy.confirm_action_name, %{"confirm" => kept_token})
+               |> Ash.update()
+
+      refute confirmed?(user)
+    end
+
+    test "a token which links a provider identity does not confirm a value which the field was changed to afterwards" do
+      {:ok, strategy} = Info.strategy(@resource, :confirm_email)
+      user = seed_user("first@example.com")
+
+      payload = %{
+        "strategy" => "oauth2_confirm_link",
+        "user_info" => %{"sub" => "user:#{Ecto.UUID.generate()}"},
+        "oauth_tokens" => %{"access_token" => Ecto.UUID.generate()}
+      }
+
+      {:ok, kept_token} = Confirmation.confirmation_token_for_link(strategy, user, payload, [])
+      {user, _token} = change_email(strategy, user, "third@example.com")
+
+      assert {:error, error} = Confirmation.Actions.confirm(strategy, %{"confirm" => kept_token})
+      assert [%InvalidArgument{field: :confirm}] = error.errors
+      refute confirmed?(user)
+    end
+
+    test "the values of all monitored fields are stored with the token" do
+      {:ok, strategy} = Info.strategy(@resource, :confirm_email)
+      strategy = %{strategy | monitor_fields: [:email, :id]}
+      user = seed_user("first@example.com")
+      {user, token} = change_email(strategy, user, "second@example.com")
+      {:ok, %{"jti" => jti}} = AshAuthentication.Jwt.peek(token)
+
+      assert {:ok, %{"email" => "second@example.com", "id" => id}} =
+               Confirmation.Actions.get_changes(strategy, jti)
+
+      assert id == user.id
+    end
+
+    defp seed_user(email), do: Ash.Seed.seed!(@resource, %{email: email})
+
+    # What an update which changes the email address does when `inhibit_updates?`
+    # is disabled: the token is issued for the change, and the change is applied
+    # at once, leaving the record unconfirmed.
+    defp change_email(strategy, user, email) do
+      changeset = user |> Changeset.new() |> Changeset.force_change_attribute(:email, email)
+      {:ok, token} = Confirmation.confirmation_token(strategy, changeset, user)
+
+      {Ash.Seed.update!(user, %{email: email, confirmed_at: nil}), token}
+    end
+
+    defp confirmed?(user) do
+      %{rows: [[confirmed?]]} =
+        Example.Repo.query!(
+          "SELECT confirmed_at IS NOT NULL FROM user_with_register_magic_link WHERE id = $1",
+          [Ecto.UUID.dump!(user.id)]
+        )
+
+      confirmed?
+    end
+  end
 end

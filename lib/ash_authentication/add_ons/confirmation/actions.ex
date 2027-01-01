@@ -72,20 +72,32 @@ defmodule AshAuthentication.AddOn.Confirmation.Actions do
 
   @doc """
   Store changes in the tokens resource for later re-use.
+
+  With `inhibit_updates?` enabled these are the changes to the monitored fields,
+  which are applied when the token is confirmed.
+
+  With `inhibit_updates?` disabled the changes are applied at once, and
+  confirming the token only marks the record as confirmed. The values of all
+  the monitored fields are stored instead, so that the token confirms those
+  values and no others.
   """
   @spec store_changes(Confirmation.t(), String.t(), Changeset.t(), keyword) :: :ok | {:error, any}
   def store_changes(strategy, token, changeset, opts \\ []) do
+    fields =
+      if strategy.inhibit_updates?,
+        do: Enum.filter(strategy.monitor_fields, &Changeset.changing_attribute?(changeset, &1)),
+        else: strategy.monitor_fields
+
     changes =
-      strategy.monitor_fields
-      |> Stream.filter(&Changeset.changing_attribute?(changeset, &1))
-      |> Enum.reduce_while({:ok, %{}}, fn field, {:ok, acc} ->
+      Enum.reduce_while(fields, {:ok, %{}}, fn field, {:ok, acc} ->
         if Keyword.has_key?(changeset.atomics, field) do
           {:halt,
            {:error,
             "Cannot store the changes to the field #{field} because it is being updated atomically."}}
         else
           {:cont,
-           {:ok, Map.put(acc, field, to_string(Changeset.get_attribute(changeset, field)))}}
+           {:ok,
+            Map.put(acc, to_string(field), to_string(Changeset.get_attribute(changeset, field)))}}
         end
       end)
 
@@ -149,10 +161,15 @@ defmodule AshAuthentication.AddOn.Confirmation.Actions do
            |> Query.set_context(%{strategy: strategy})
            |> Query.for_read(get_changes_action, %{"jti" => jti})
            |> Ash.read(opts) do
+      # A data layer which does not serialise the map returns the keys it was
+      # given, and a token stored by an earlier version has atom keys.
+      extra_data =
+        Map.new(token_record.extra_data, fn {key, value} -> {to_string(key), value} end)
+
       changes =
         strategy.monitor_fields
         |> Stream.map(&to_string/1)
-        |> Stream.map(&{&1, Map.get(token_record.extra_data, &1)})
+        |> Stream.map(&{&1, Map.get(extra_data, &1)})
         |> Stream.reject(&is_nil(elem(&1, 1)))
         |> Map.new()
 
@@ -168,9 +185,22 @@ defmodule AshAuthentication.AddOn.Confirmation.Actions do
   Used by `on_untrusted_email_match :confirm`: `payload` (the provider strategy
   name, `user_info` and `oauth_tokens`) is stashed in the token's server-side
   `extra_data` so that confirming the token links the provider to the account.
+
+  Confirming the token also marks `user` as confirmed. With `inhibit_updates?`
+  disabled, the values which the monitored fields of `user` have now are stored
+  with the link, so that the token confirms those values and no others. A link
+  stored without a `user` is refused when `inhibit_updates?` is disabled.
   """
-  @spec store_identity_link(Confirmation.t(), String.t(), map, keyword) :: :ok | {:error, any}
-  def store_identity_link(strategy, token, payload, opts \\ []) do
+  @spec store_identity_link(Confirmation.t(), String.t(), map, Resource.Record.t() | nil, keyword) ::
+          :ok | {:error, any}
+  def store_identity_link(strategy, token, payload, user \\ nil, opts \\ [])
+
+  def store_identity_link(strategy, token, payload, opts, []) when is_list(opts),
+    do: store_identity_link(strategy, token, payload, nil, opts)
+
+  def store_identity_link(strategy, token, payload, user, opts) do
+    extra_data = Map.put(current_values(strategy, user), @oauth_identity_key, payload)
+
     with {:ok, token_resource} <- Info.authentication_tokens_token_resource(strategy.resource),
          {:ok, domain} <- TokenResource.Info.token_domain(token_resource),
          opts <- opts |> Keyword.put(:upsert?, true) |> Keyword.put_new(:domain, domain),
@@ -188,7 +218,7 @@ defmodule AshAuthentication.AddOn.Confirmation.Actions do
              store_changes_action,
              %{
                token: token,
-               extra_data: %{@oauth_identity_key => payload},
+               extra_data: extra_data,
                purpose: to_string(Strategy.name(strategy))
              },
              opts
@@ -206,6 +236,12 @@ defmodule AshAuthentication.AddOn.Confirmation.Actions do
          )}
     end
   end
+
+  defp current_values(%{inhibit_updates?: false} = strategy, user) when is_struct(user) do
+    Map.new(strategy.monitor_fields, &{to_string(&1), to_string(Map.get(user, &1))})
+  end
+
+  defp current_values(_strategy, _user), do: %{}
 
   @doc """
   Get a stored OAuth2/OIDC identity link for application when confirming.
