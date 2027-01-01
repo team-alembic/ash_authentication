@@ -12,7 +12,9 @@ defmodule AshAuthentication.SingleUseTokenConcurrencyTest do
   `Query.after_action/2` hook. Read actions are not transactional, so the
   revocation itself has to be the serialisation point. The registration-enabled
   magic link create action is covered too, since its revoke runs in a hook of
-  the enclosing transaction rather than spanning the check.
+  the enclosing transaction rather than spanning the check. So is the password
+  reset update action, which verifies the token before the update and revokes
+  it in a hook of the update's transaction.
 
   Sequential reuse is rejected even when the revocation is not serialised, so
   only a concurrent test can hold this property.
@@ -29,7 +31,7 @@ defmodule AshAuthentication.SingleUseTokenConcurrencyTest do
   import ExUnit.CaptureLog
 
   alias AshAuthentication.Errors.InvalidToken
-  alias AshAuthentication.{Info, Jwt, Strategy, Strategy.MagicLink}
+  alias AshAuthentication.{Info, Jwt, Strategy, Strategy.MagicLink, Strategy.Password}
   alias Ecto.Adapters.SQL.Sandbox
 
   @concurrent_redemptions 24
@@ -60,6 +62,53 @@ defmodule AshAuthentication.SingleUseTokenConcurrencyTest do
     test "with `store_all_tokens?` disabled, exactly one concurrent redemption succeeds" do
       unboxed(fn -> assert_redeemable_once(Example.UserWithUnstoredSignInTokens, :password) end)
     end
+  end
+
+  describe "password reset (update action)" do
+    test "exactly one concurrent redemption succeeds" do
+      unboxed(fn -> assert_reset_redeemable_once() end)
+    end
+  end
+
+  defp assert_reset_redeemable_once do
+    resource = Example.User
+    strategy = Info.strategy!(resource, :password)
+    user = build_subject(resource, strategy)
+    {:ok, token} = Password.reset_token_for(strategy, user)
+    on_exit(fn -> unboxed(fn -> purge(resource, user.id) end) end)
+
+    test_process = self()
+
+    assert_exactly_one_wins(fn ->
+      new_password = "#{password()} #{System.unique_integer([:positive])}"
+
+      with {:ok, user} <-
+             Strategy.action(
+               strategy,
+               :reset,
+               %{
+                 "reset_token" => token,
+                 "password" => new_password,
+                 "password_confirmation" => new_password
+               },
+               []
+             ) do
+        send(test_process, {:reset_to, new_password})
+        {:ok, user}
+      end
+    end)
+
+    # The password that is stored is the winner's.
+    assert_received {:reset_to, stored_password}
+    field = strategy.identity_field
+
+    assert {:ok, _} =
+             Strategy.action(
+               strategy,
+               :sign_in,
+               %{field => to_string(Map.fetch!(user, field)), :password => stored_password},
+               []
+             )
   end
 
   defp assert_redeemable_once(resource, strategy_name) do
