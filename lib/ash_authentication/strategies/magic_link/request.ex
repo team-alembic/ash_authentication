@@ -68,8 +68,7 @@ defmodule AshAuthentication.Strategy.MagicLink.Request do
 
       {:ok, user} ->
         with {sender, send_opts} <- strategy.sender,
-             {:ok, token} <-
-               MagicLink.request_token_for_identity(strategy, identity, context_opts, context),
+             {:ok, token} <- MagicLink.request_token_for(strategy, user, context_opts, context),
              build_opts =
                Keyword.merge(send_opts,
                  tenant: context.tenant,
