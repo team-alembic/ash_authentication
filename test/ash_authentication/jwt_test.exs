@@ -124,6 +124,15 @@ defmodule AshAuthentication.JwtTest do
       assert :error = Jwt.verify(token, :ash_authentication)
     end
 
+    test "it leaves revocation to the caller with `validate_jti?: false`" do
+      {:ok, token, _} = build_user() |> Jwt.token_for_user()
+
+      AshAuthentication.TokenResource.revoke(Example.Token, token)
+
+      assert {:ok, _claims, Example.User} =
+               Jwt.verify(token, :ash_authentication, validate_jti?: false)
+    end
+
     test "it is unsuccessful when the token is malformed" do
       assert :error = Jwt.verify("aaaa.bbbb.cccc", :ash_authentication)
     end
