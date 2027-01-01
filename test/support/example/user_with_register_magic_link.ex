@@ -20,6 +20,13 @@ defmodule Example.UserWithRegisterMagicLink do
     update_timestamp :updated_at
   end
 
+  actions do
+    # `MagicLink.Request` looks the user up with this action.
+    read :get_by_email do
+      get_by :email
+    end
+  end
+
   postgres do
     table "user_with_register_magic_link"
     repo(Example.Repo)
