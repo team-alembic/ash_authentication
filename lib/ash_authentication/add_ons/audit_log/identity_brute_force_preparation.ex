@@ -71,10 +71,11 @@ defmodule AshAuthentication.AddOn.AuditLog.IdentityBruteForcePreparation do
   end
 
   defp identity_for(input, strategy) do
-    case Map.get(input.arguments, strategy.identity_field) do
-      nil -> nil
-      value -> to_string(value)
-    end
+    BruteForceHelpers.normalize_identity(
+      input.resource,
+      strategy.identity_field,
+      Map.get(input.arguments, strategy.identity_field)
+    )
   end
 
   defp enforce_limit(input, strategy, audit_log, identity, opts) do

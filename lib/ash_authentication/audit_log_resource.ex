@@ -82,7 +82,7 @@ defmodule AshAuthentication.AuditLogResource do
             identity: [
               type: :atom,
               doc:
-                "The attribute within which to store the identity field value submitted to the action (e.g. the email or username), if known.",
+                "The attribute within which to store the identity field value submitted to the action (e.g. the email or username), if known. A case-insensitive identity is stored in lower case.",
               default: :identity
             ],
             client_ip: [

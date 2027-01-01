@@ -5,6 +5,7 @@
 defmodule AshAuthentication.AddOn.AuditLog.IdentityBruteForceTest do
   @moduledoc false
   use DataCase, async: false
+  alias AshAuthentication.AddOn.AuditLog.BruteForceHelpers
   alias AshAuthentication.{AuditLogResource.Batcher, Info, Strategy}
 
   setup do
@@ -48,6 +49,94 @@ defmodule AshAuthentication.AddOn.AuditLog.IdentityBruteForceTest do
 
       assert {:ok, _} =
                sign_in_with_password(user_b.email, user_b.__metadata__.password)
+    end
+
+    test "blocks sign-in with another letter case of a case-insensitive identity" do
+      user = build_user_with_audit_log()
+      create_failed_attempts(user.email, :password, :sign_in_with_password, 5)
+
+      assert {:error, error} =
+               sign_in_with_password(
+                 String.upcase(to_string(user.email)),
+                 user.__metadata__.password
+               )
+
+      assert Exception.message(error) =~ "Authentication failed"
+    end
+
+    # With the libc locale provider, PostgreSQL lowers "İ" (U+0130) to "i", so
+    # `citext` finds the account under that spelling too.
+    test "blocks sign-in with a dotted capital I in place of an i" do
+      email = "victim_#{System.unique_integer([:positive])}@example.com"
+      user = build_user_with_audit_log(email: email)
+      create_failed_attempts(email, :password, :sign_in_with_password, 5)
+
+      assert {:error, error} =
+               sign_in_with_password(
+                 String.replace(email, "i", "İ"),
+                 user.__metadata__.password
+               )
+
+      assert Exception.message(error) =~ "Authentication failed"
+    end
+
+    test "counts failures made with different letter cases of the identity together" do
+      user = build_user_with_audit_log()
+      email = to_string(user.email)
+      [local, domain] = String.split(email, "@")
+
+      spellings = [
+        email,
+        String.upcase(email),
+        String.capitalize(email),
+        String.upcase(local) <> "@" <> domain,
+        local <> "@" <> String.upcase(domain)
+      ]
+
+      for spelling <- spellings do
+        assert {:error, _} = sign_in_with_password(spelling, "not the password")
+      end
+
+      Batcher.flush()
+
+      assert {:error, error} = sign_in_with_password(email, user.__metadata__.password)
+      assert Exception.message(error) =~ "Authentication failed"
+    end
+  end
+
+  describe "BruteForceHelpers.normalize_identity/3" do
+    test "folds the letter case of a case-insensitive identity" do
+      assert BruteForceHelpers.normalize_identity(
+               Example.UserWithAuditLog,
+               :email,
+               Ash.CiString.new("Marty@Example.com")
+             ) == "marty@example.com"
+
+      assert BruteForceHelpers.normalize_identity(
+               Example.UserWithAuditLog,
+               :email,
+               "Marty@Example.com"
+             ) == "marty@example.com"
+    end
+
+    test "folds a dotted capital I to an i, as the database does" do
+      assert BruteForceHelpers.normalize_identity(
+               Example.UserWithAuditLog,
+               :email,
+               "vİctİm@example.com"
+             ) == "victim@example.com"
+    end
+
+    test "leaves a case-sensitive value as it was given" do
+      assert BruteForceHelpers.normalize_identity(
+               Example.UserWithAuditLog,
+               :hashed_password,
+               "Marty"
+             ) == "Marty"
+    end
+
+    test "has no identity for a missing value" do
+      assert BruteForceHelpers.normalize_identity(Example.UserWithAuditLog, :email, nil) == nil
     end
   end
 

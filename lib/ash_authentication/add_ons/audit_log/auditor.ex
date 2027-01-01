@@ -8,7 +8,7 @@ defmodule AshAuthentication.AddOn.AuditLog.Auditor do
   """
 
   alias __MODULE__
-  alias AshAuthentication.AddOn.AuditLog.IpPrivacy
+  alias AshAuthentication.AddOn.AuditLog.{BruteForceHelpers, IpPrivacy}
   alias Spark.Dsl.Extension
   require Logger
 
@@ -297,7 +297,7 @@ defmodule AshAuthentication.AddOn.AuditLog.Auditor do
            Map.get(action_strategy, :identity_field),
          value when not is_nil(value) <-
            get_argument_or_attribute(input, identity_field) do
-      to_string(value)
+      BruteForceHelpers.normalize_identity(input.resource, identity_field, value)
     else
       _ -> nil
     end
