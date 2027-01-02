@@ -90,8 +90,8 @@ defmodule AshAuthentication.Strategy.Totp.Helpers do
   of one code only one succeeds. The others get `{:error, :code_already_used}`,
   as does a use with a record which was loaded before the code was used.
   """
-  @spec consume_code(Ash.Resource.record(), AshAuthentication.Strategy.Totp.t(), atom, keyword) ::
-          {:ok, Ash.Resource.record()} | {:error, :code_already_used | any}
+  @spec consume_code(Ash.Resource.Record.t(), AshAuthentication.Strategy.Totp.t(), atom, keyword) ::
+          {:ok, Ash.Resource.Record.t()} | {:error, :code_already_used | any}
   def consume_code(record, strategy, action_name, opts) do
     code_datetime = DateTime.from_unix!(current_code_timestamp(strategy.period))
     last_totp_at_field = strategy.last_totp_at_field
