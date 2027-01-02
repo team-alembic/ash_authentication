@@ -11,6 +11,29 @@ See [Conventional Commits](Https://conventionalcommits.org) for commit guideline
 
 <!-- changelog -->
 
+## [v5.0.0-rc.23](https://github.com/team-alembic/ash_authentication/compare/v5.0.0-rc.22...v5.0.0-rc.23) (2027-01-02)
+
+
+
+
+### Improvements:
+
+* Update argon2_elixir ranges, allow ~> 5.0 (#1286) by Herman verschooten
+
+* Update bcrypt_elixir ranges, allow ~> 4.0 (#1283) by Matt Savoia
+
+### Bug Fixes:
+
+* [security] totp: use up a code when it is verified ([CVE-2027-26098](https://cna.erlef.org/cves/CVE-2027-26098.html), [GHSA-rf94-h6qf-qhg5](https://github.com/team-alembic/ash_authentication/security/advisories/GHSA-rf94-h6qf-qhg5)) by Paul Schoenfelder
+
+* [security] confirmation: confirm only the values a token was issued for when updates are not inhibited ([CVE-2027-21431](https://cna.erlef.org/cves/CVE-2027-21431.html), [GHSA-56q8-fwf2-2fvw](https://github.com/team-alembic/ash_authentication/security/advisories/GHSA-56q8-fwf2-2fvw)) by Paul Schoenfelder
+
+* [security] audit_log: count failed attempts by a case-insensitive identity in any letter case ([CVE-2027-26275](https://cna.erlef.org/cves/CVE-2027-26275.html), [GHSA-p3f8-2fxv-xc7q](https://github.com/team-alembic/ash_authentication/security/advisories/GHSA-p3f8-2fxv-xc7q)) by Paul Schoenfelder
+
+* [security] magic_link: issue the link for the user when the request finds one ([CVE-2027-22098](https://cna.erlef.org/cves/CVE-2027-22098.html), [GHSA-96rf-x584-6955](https://github.com/team-alembic/ash_authentication/security/advisories/GHSA-96rf-x584-6955)) by Paul Schoenfelder
+
+* plug: skip resources without a token resource in revoke_session_tokens/3 (#1282) by Shahryar Tavakkoli
+
 ## [v5.0.0-rc.22](https://github.com/team-alembic/ash_authentication/compare/v5.0.0-rc.21...v5.0.0-rc.22) (2026-12-10)
 
 
