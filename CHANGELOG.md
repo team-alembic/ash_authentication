@@ -11,6 +11,19 @@ See [Conventional Commits](Https://conventionalcommits.org) for commit guideline
 
 <!-- changelog -->
 
+## [v4.15.5](https://github.com/team-alembic/ash_authentication/compare/v4.15.4...v4.15.5) (2027-01-02)
+
+
+
+
+### Bug Fixes:
+
+* [security] confirmation: confirm only the values a token was issued for when updates are not inhibited ([CVE-2027-21431](https://cna.erlef.org/cves/CVE-2027-21431.html), [GHSA-56q8-fwf2-2fvw](https://github.com/team-alembic/ash_authentication/security/advisories/GHSA-56q8-fwf2-2fvw)) by Paul Schoenfelder
+
+* [security] password: serialise the revocation of a password reset token ([CVE-2026-150491](https://cna.erlef.org/cves/CVE-2026-150491.html), [GHSA-2xrp-h3hh-hj84](https://github.com/team-alembic/ash_authentication/security/advisories/GHSA-2xrp-h3hh-hj84)) by Paul Schoenfelder
+
+* [security] magic_link: issue the link for the user when the request finds one ([CVE-2027-22098](https://cna.erlef.org/cves/CVE-2027-22098.html), [GHSA-96rf-x584-6955](https://github.com/team-alembic/ash_authentication/security/advisories/GHSA-96rf-x584-6955)) by Paul Schoenfelder
+
 ## [v4.15.4](https://github.com/team-alembic/ash_authentication/compare/v4.15.3...v4.15.4) (2026-12-10)
 
 
